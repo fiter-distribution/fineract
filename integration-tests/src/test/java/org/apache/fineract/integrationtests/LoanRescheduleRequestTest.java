@@ -22,11 +22,13 @@ import static org.apache.fineract.integrationtests.common.loans.LoanProductTestB
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -44,6 +46,7 @@ import org.apache.fineract.client.models.PostLoansLoanIdRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PostUpdateRescheduleLoansRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
+import org.apache.fineract.integrationtests.client.feign.helpers.FeignGroupHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
 import org.apache.fineract.integrationtests.common.Utils;
@@ -188,44 +191,136 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void testCreateLoanRescheduleRequest() {
-        this.createRequiredEntities();
-        this.createLoanRescheduleRequest();
+    public void testRetrieveAllRescheduleRequestsFiltersAndMapsRows() {
+        runAt(dateString, () -> {
+            List<Long> existingRequests = rescheduleRequestIds(retrieveRescheduleRequests(null, null));
+            List<Long> existingPendingRequests = rescheduleRequestIds(retrieveRescheduleRequests("pending", null));
+            List<Long> existingApprovedRequests = rescheduleRequestIds(retrieveRescheduleRequests("approve", null));
+
+            createRequiredEntities();
+            Long rejectedRequestId = createRescheduleRequest(defaultRescheduleRequest(loanId));
+            loanHelper.rejectRescheduleRequest(rejectedRequestId, new PostUpdateRescheduleLoansRequest().rejectedOnDate(dateString)
+                    .locale(LoanTestData.LOCALE).dateFormat(LoanTestData.DATETIME_PATTERN));
+            assertTrue(loanHelper.readRescheduleRequest(rejectedRequestId, "statusEnum").getStatusEnum().getRejected());
+            createLoanRescheduleRequest();
+            Long pendingLoanId = loanId;
+            Long pendingRequestId = loanRescheduleRequestId;
+            GetLoanRescheduleRequestResponse pendingRequest = loanHelper.readRescheduleRequest(pendingRequestId, null);
+
+            createRequiredEntities();
+            createLoanRescheduleRequest();
+            Long approvedLoanId = loanId;
+            Long approvedRequestId = loanRescheduleRequestId;
+            approveRescheduleRequest(approvedRequestId, LoanRequestBuilders.approveReschedule(dateString));
+            GetLoanRescheduleRequestResponse approvedRequest = loanHelper.readRescheduleRequest(approvedRequestId, null);
+            assertTrue(loanHelper.readRescheduleRequest(approvedRequestId, "statusEnum").getStatusEnum().getApproved());
+            GetLoansLoanIdResponse approvedLoanDetails = getLoanDetails(approvedLoanId);
+            assertEquals(12, approvedLoanDetails.getNumberOfRepayments(), "NUMBER OF REPAYMENTS is NOK");
+            assertEquals(0, BigDecimal.valueOf(118000).compareTo(approvedLoanDetails.getSummary().getTotalExpectedRepayment()),
+                    "TOTAL EXPECTED REPAYMENT is NOK");
+
+            createRequiredEntities();
+            Long loanWithoutRequestsId = loanId;
+
+            existingRequests.addAll(List.of(rejectedRequestId, pendingRequestId, approvedRequestId));
+            existingPendingRequests.add(pendingRequestId);
+            existingApprovedRequests.add(approvedRequestId);
+            assertRescheduleRequestIds(retrieveRescheduleRequests(null, null), existingRequests);
+            assertRescheduleRequestIds(retrieveRescheduleRequests("all", null), existingRequests);
+            assertRescheduleRequestIds(retrieveRescheduleRequests("ALL", null), existingRequests);
+            assertRescheduleRequestIds(retrieveRescheduleRequests("pending", null), existingPendingRequests);
+            assertRescheduleRequestIds(retrieveRescheduleRequests("ApPrOvE", null), existingApprovedRequests);
+            assertRescheduleRequestIds(retrieveRescheduleRequests(null, pendingLoanId), List.of(rejectedRequestId, pendingRequestId));
+            assertRescheduleRequestIds(retrieveRescheduleRequests("all", approvedLoanId), List.of(approvedRequestId));
+
+            List<GetLoanRescheduleRequestResponse> pending = retrieveRescheduleRequests("pending", pendingLoanId);
+            assertRescheduleRequestIds(pending, List.of(pendingRequestId));
+            assertRescheduleRequestSummary(pendingRequest, pending.getFirst());
+            List<GetLoanRescheduleRequestResponse> approved = retrieveRescheduleRequests("approve", approvedLoanId);
+            assertRescheduleRequestIds(approved, List.of(approvedRequestId));
+            assertRescheduleRequestSummary(approvedRequest, approved.getFirst());
+
+            assertRescheduleRequestIds(retrieveRescheduleRequests("approve", pendingLoanId), List.of());
+            assertRescheduleRequestIds(retrieveRescheduleRequests("pending", approvedLoanId), List.of());
+            assertRescheduleRequestIds(retrieveRescheduleRequests(null, loanWithoutRequestsId), List.of());
+            // Preserve the legacy reject filter (300), although rejected requests are stored with status 500.
+            assertRescheduleRequestIds(retrieveRescheduleRequests("reject", pendingLoanId), List.of());
+        });
     }
 
     @Test
-    public void testRejectLoanRescheduleRequest() {
-        this.createRequiredEntities();
-        this.createLoanRescheduleRequest();
+    public void testRetrieveRescheduleRequestsForGroupLoanWithoutIndividualClient() {
+        runAt(dateString, () -> {
+            createClientEntity();
+            createLoanProductEntity();
+            FeignGroupHelper groupHelper = new FeignGroupHelper(fineractClient());
+            Long groupId = groupHelper.createActiveGroup().getResourceId();
+            groupHelper.associateClient(groupId, clientId);
+            loanId = applyForLoan(LoanRequestBuilders.applyLoan(null, loanProductId, dateString, loanPrincipalAmount, numberOfRepayments)
+                    .loanType("group").groupId(groupId).interestRatePerPeriod(BigDecimal.valueOf(interestRatePerPeriod))
+                    .interestType(LoanTestData.InterestType.FLAT)
+                    .interestCalculationPeriodType(LoanTestData.InterestCalculationPeriodType.DAILY));
+            approveLoanApplication();
+            disburseLoan();
+            createLoanRescheduleRequest();
 
-        LOG.info("-----------------------------REJECTING LOAN RESCHEDULE REQUEST--------------------------");
+            List<GetLoanRescheduleRequestResponse> requests = retrieveRescheduleRequests("pending", loanId);
 
-        loanHelper.rejectRescheduleRequest(this.loanRescheduleRequestId, new PostUpdateRescheduleLoansRequest().rejectedOnDate(dateString)
-                .locale(LoanTestData.LOCALE).dateFormat(LoanTestData.DATETIME_PATTERN));
-
-        assertTrue(loanHelper.readRescheduleRequest(loanRescheduleRequestId, "statusEnum").getStatusEnum().getRejected());
-
-        LOG.info("Successfully rejected loan reschedule request (ID: {} )", this.loanRescheduleRequestId);
+            assertRescheduleRequestIds(requests, List.of(loanRescheduleRequestId));
+            GetLoanRescheduleRequestResponse request = requests.getFirst();
+            assertRescheduleRequestSummary(loanHelper.readRescheduleRequest(loanRescheduleRequestId, null), request);
+            assertEquals(0L, request.getClientId());
+            assertNull(request.getClientName());
+        });
     }
 
     @Test
-    public void testApproveLoanRescheduleRequest() {
-        this.createRequiredEntities();
-        this.createLoanRescheduleRequest();
+    public void testReadRescheduleRequestByIdReturnsAllTopLevelTermVariations() {
+        runAt(dateString, () -> {
+            createRequiredEntities();
+            createLoanRescheduleRequest();
 
-        LOG.info("-----------------------------APPROVING LOAN RESCHEDULE REQUEST--------------------------");
+            GetLoanRescheduleRequestResponse request = loanHelper.readRescheduleRequest(loanRescheduleRequestId, null);
 
-        approveRescheduleRequest(this.loanRescheduleRequestId, LoanRequestBuilders.approveReschedule(dateString));
+            assertEquals(loanRescheduleRequestId, request.getId());
+            assertEquals(loanId, request.getLoanId());
+            assertEquals(clientId, request.getClientId());
+            assertTrue(request.getStatusEnum().getPendingApproval());
+            assertEquals(LocalDate.of(2014, 12, 4), request.getRescheduleFromDate());
+            assertNotNull(request.getTimeline().getSubmittedByUsername());
+            // graceOnPrincipal, graceOnInterest and extraTerms each add one top-level variation; the extra-terms
+            // variation derived from the principal grace has a parent and must be filtered out.
+            assertEquals(Set.of(7L, 8L, 9L), request.getLoanTermVariationsData().stream().map(variation -> variation.getTermType().getId())
+                    .collect(Collectors.toSet()));
+            assertEquals(3, request.getLoanTermVariationsData().size());
+        });
+    }
 
-        assertTrue(loanHelper.readRescheduleRequest(loanRescheduleRequestId, "statusEnum").getStatusEnum().getApproved());
+    private List<GetLoanRescheduleRequestResponse> retrieveRescheduleRequests(String command, Long loanId) {
+        return ok(() -> fineractClient().rescheduleLoans().retrieveAllRescheduleLoans(command, loanId));
+    }
 
-        GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
+    private static List<Long> rescheduleRequestIds(List<GetLoanRescheduleRequestResponse> requests) {
+        return new ArrayList<>(requests.stream().map(GetLoanRescheduleRequestResponse::getId).toList());
+    }
 
-        assertEquals(12, loanDetails.getNumberOfRepayments(), "NUMBER OF REPAYMENTS is NOK");
-        assertEquals(0, BigDecimal.valueOf(118000).compareTo(loanDetails.getSummary().getTotalExpectedRepayment()),
-                "TOTAL EXPECTED REPAYMENT is NOK");
+    private static void assertRescheduleRequestIds(List<GetLoanRescheduleRequestResponse> requests, List<Long> expectedIds) {
+        List<Long> remaining = rescheduleRequestIds(requests);
+        for (Long expectedId : expectedIds) {
+            assertTrue(remaining.remove(expectedId), "Missing reschedule request " + expectedId);
+        }
+        assertTrue(remaining.isEmpty(), "Unexpected or duplicate reschedule requests: " + remaining);
+    }
 
-        LOG.info("Successfully approved loan reschedule request (ID: {})", this.loanRescheduleRequestId);
+    private static void assertRescheduleRequestSummary(GetLoanRescheduleRequestResponse expected, GetLoanRescheduleRequestResponse actual) {
+        assertEquals(expected.getId(), actual.getId());
+        assertEquals(expected.getLoanId(), actual.getLoanId());
+        assertEquals(expected.getLoanAccountNumber(), actual.getLoanAccountNumber());
+        assertEquals(expected.getClientId(), actual.getClientId());
+        assertEquals(expected.getClientName(), actual.getClientName());
+        assertEquals(expected.getStatusEnum(), actual.getStatusEnum());
+        assertEquals(expected.getRescheduleFromDate(), actual.getRescheduleFromDate());
+        assertEquals(expected.getRescheduleReasonCodeValue(), actual.getRescheduleReasonCodeValue());
     }
 
     @Test
@@ -568,7 +663,7 @@ public class LoanRescheduleRequestTest extends FeignLoanTestBase {
 
     private Long createLoanProductPeriodicWithInterest() {
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
         return createLoanProduct(new PostLoanProductsRequest()//
                 .name(name)//
                 .shortName(shortName)//

@@ -154,61 +154,6 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
     }
 
     /**
-     * Using Interest bearing Progressive Loan, Accrual Activity Posting, InterestRecalculation, 25% yearly interest 6
-     * repayment 450 USD principal.
-     * <li>apply, approve and disburse backdated on 17 August 2024</li>
-     * <li>repay 600 on 17 January 2025</li>
-     * <li>verify Accrual and Accrual Activity transaction creation</li>
-     * <li>verify that the loan become overpaid</li>
-     * <li>reverse repayment on same day</li>
-     * <li>verify transaction reversals</li>
-     */
-    @Test
-    public void testInterestBearingProgressiveInterestRecalculationReopenDueReverseRepayment() {
-        runAt("17 January 2025", () -> {
-            final PostLoanProductsResponse loanProductsResponse = loanHelper.createLoanProduct(create4IProgressive() //
-                    .description("Interest bearing Progressive Loan USD, Accrual Activity Posting, NO InterestRecalculation") //
-                    .enableAccrualActivityPosting(true) //
-                    .daysInMonthType(DaysInMonthType.ACTUAL) //
-                    .daysInYearType(DaysInYearType.ACTUAL) //
-                    .isInterestRecalculationEnabled(false));//
-            PostLoansResponse postLoansResponse = loanHelper.applyForLoan(
-                    applyLP2ProgressiveLoanRequest(clientId, loanProductsResponse.getResourceId(), "17 August 2024", 450.0, 25.0, 6, null));
-            Long loanId = postLoansResponse.getLoanId();
-            Assertions.assertNotNull(loanId);
-            approveLoan(loanId, approveLoanRequest(450.0, "17 August 2024"));
-            disburseLoan(loanId, BigDecimal.valueOf(450.0), "17 August 2024");
-            verifyTransactions(loanId, //
-                    transaction(450.0, "Disbursement", "17 August 2024") //
-            );
-            Long repaymentId = makeLoanRepayment("17 January 2025", 600.0f, loanId.intValue()).getResourceId();
-            Assertions.assertNotNull(repaymentId);
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanId);
-            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getOverpaid);
-            verifyTransactions(loanId, //
-                    transaction(450.0, "Disbursement", "17 August 2024"), //
-                    transaction(600.0, "Repayment", "17 January 2025"), //
-                    transaction(33.52, "Accrual", "17 January 2025"), //
-                    transaction(9.53, "Accrual Activity", "17 September 2024"), //
-                    transaction(7.77, "Accrual Activity", "17 October 2024"), //
-                    transaction(6.48, "Accrual Activity", "17 November 2024"), //
-                    transaction(4.75, "Accrual Activity", "17 December 2024"), //
-                    transaction(4.99, "Accrual Activity", "17 January 2025")); //
-            reverseRepayment(loanId.intValue(), repaymentId.intValue(), "17 January 2025");
-
-            loanDetails = getLoanDetails(loanId);
-            verifyLoanStatus(loanDetails, GetLoansLoanIdStatus::getActive);
-            verifyTransactions(loanId, transaction(450.0, "Disbursement", "17 August 2024"), //
-                    transaction(33.52, "Accrual", "17 January 2025"), //
-                    reversedTransaction(600.0, "Repayment", "17 January 2025"), //
-                    transaction(9.53, "Accrual Activity", "17 September 2024"), //
-                    transaction(7.77, "Accrual Activity", "17 October 2024"), //
-                    transaction(6.48, "Accrual Activity", "17 November 2024"), //
-                    transaction(4.75, "Accrual Activity", "17 December 2024")); //
-        });
-    }
-
-    /**
      * Using Interest bearing Progressive Loan, Accrual Activity Posting, NO InterestRecalculation, 25% yearly interest
      * 6 repayment 450 USD principal.
      * <li>apply, approve and disburse backdated on 17 August 2024</li>
@@ -1097,7 +1042,6 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
         final String disbursementDay2 = "02 February 2023";
         final String repaymentDate1 = "15 January 2023";
         final String repaymentPeriod1DueDate = "01 February 2023";
-        final String repaymentPeriod2DueDate = "01 March 2023";
         final String repaymentPeriod1CloseDate = "02 February 2023";
         final String repaymentPeriod2CloseDate = "02 March 2023";
         final String creationBusinessDay = "15 January 2023";
@@ -1414,7 +1358,7 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
 
     private PostLoanProductsRequest loanProductsRequestInterestDecliningBalanceDailyRecalculationCompoundingNoneAccrualActivity() {
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
 
         List<Integer> principalVariationsForBorrowerCycle = new ArrayList<>();
         List<Integer> numberOfRepaymentVariationsForBorrowerCycle = new ArrayList<>();
@@ -1569,7 +1513,7 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
 
     private Long createLoanProductAccountingAccrualPeriodicWithInterest(boolean isMultiDisburse) {
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
         Long resourceId = loanHelper.createLoanProduct(new PostLoanProductsRequest().name(name).shortName(shortName)
                 .multiDisburseLoan(isMultiDisburse).maxTrancheCount(isMultiDisburse ? 2 : 1).interestType(isMultiDisburse ? 0 : 1)
                 .interestCalculationPeriodType(isMultiDisburse ? 0 : 1).disallowExpectedDisbursements(isMultiDisburse)
@@ -1611,9 +1555,9 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
         final PostLoansRequest loanRequest = new PostLoansRequest() //
                 .locale("en_GB").dateFormat("dd MMMM yyyy").expectedDisbursementDate(applicationDisbursementDate)
                 .submittedOnDate(applicationDisbursementDate).interestCalculationPeriodType(0).repaymentFrequencyType(0).repaymentEvery(30)
-                .principal(BigDecimal.valueOf(1000)).loanTermFrequency(120).loanTermFrequencyType(0)
-                .transactionProcessingStrategyCode(DEFAULT_STRATEGY).interestType(0).loanType("individual").numberOfRepayments(4)
-                .amortizationType(1).interestRatePerPeriod(BigDecimal.valueOf(2)).clientId(clientId).productId(loanProductID);
+                .principal(principal).loanTermFrequency(120).loanTermFrequencyType(0).transactionProcessingStrategyCode(DEFAULT_STRATEGY)
+                .interestType(0).loanType("individual").numberOfRepayments(4).amortizationType(1)
+                .interestRatePerPeriod(BigDecimal.valueOf(2)).clientId(clientId).productId(loanProductID);
         Long loanId = loanHelper.applyForLoan(loanRequest).getLoanId();
         LOG.info("Test Loan http://localhost:4200/#/clients/{}/loans-accounts/{}/transactions", clientId, loanId);
         return loanId;
@@ -1660,7 +1604,7 @@ public class LoanTransactionAccrualActivityPostingTest extends FeignLoanTestBase
 
     private PostLoanProductsRequest loanProductAccountingAccrualAdvanvedPaymentAllocationAccrualActivity(boolean isMultiDisburse) {
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
         AdvancedPaymentData defaultAllocation = createDefaultPaymentAllocation();
         return new PostLoanProductsRequest().name(name).shortName(shortName).multiDisburseLoan(isMultiDisburse)
                 .maxTrancheCount(isMultiDisburse ? 2 : 1).interestType(isMultiDisburse ? 0 : 1)

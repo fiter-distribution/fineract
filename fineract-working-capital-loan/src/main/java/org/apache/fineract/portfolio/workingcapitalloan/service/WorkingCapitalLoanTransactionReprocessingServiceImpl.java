@@ -50,6 +50,7 @@ import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapita
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionAllocationRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanAmortizationScheduleWriteService.PrincipalAdjustment;
+import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanAmortizationScheduleWriteService.PrincipalChargeback;
 import org.apache.fineract.portfolio.workingcapitalloan.service.WorkingCapitalLoanAmortizationScheduleWriteService.PrincipalPayment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,11 +112,11 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
         final List<WorkingCapitalLoanTransaction> suffix = transactionRepository
                 .findByWcLoan_IdAndTransactionDateGreaterThanEqualOrderByTransactionDateAscIdAsc(loan.getId(), boundaryDate);
 
-        final boolean suffixHasCreditBalanceRefund = suffix.stream()
-                .anyMatch(txn -> !txn.isReversed() && txn.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND);
-        // A refund's split is re-derived against the running overpayment, which the rewind cannot reconstruct from the
-        // stored allocation alone: hand the whole history to the full replay instead.
-        if (suffixHasCreditBalanceRefund) {
+        final boolean suffixHasOverpaymentConsumer = suffix.stream()
+                .anyMatch(txn -> !txn.isReversed() && (txn.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND || isChargeback(txn)));
+        // The split of a refund or a chargeback is re-derived against the running overpayment, which the rewind cannot
+        // reconstruct from the stored allocation alone: hand the whole history to the full replay instead.
+        if (suffixHasOverpaymentConsumer) {
             reprocessTransactions(loan);
             return;
         }
@@ -232,10 +233,10 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
             return;
         }
 
-        // Re-allocate every non-reversed repayment-like transaction (and replay each credit balance refund and
-        // charge-off) in chronological order.
-        final List<WorkingCapitalLoanTransaction> replayable = allTransactions.stream().filter(
-                txn -> !txn.isReversed() && (txn.getTransactionType().isRepaymentType() || isCreditBalanceRefund(txn) || isChargeOff(txn)))
+        // Re-allocate every non-reversed repayment-like transaction (and replay each credit balance refund, chargeback
+        // and charge-off) in chronological order.
+        final List<WorkingCapitalLoanTransaction> replayable = allTransactions.stream().filter(txn -> !txn.isReversed()
+                && (txn.getTransactionType().isRepaymentType() || isCreditBalanceRefund(txn) || isChargeback(txn) || isChargeOff(txn)))
                 .sorted(TRANSACTION_ORDER).toList();
 
         // Last point where the "before" side of the adjustment pair is readable: the charge-paid-by rows are deleted
@@ -251,6 +252,7 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
         balance.setPenaltyPaid(BigDecimal.ZERO);
         balance.setOverpaymentAmount(BigDecimal.ZERO);
         balance.setPrincipalAdjustment(BigDecimal.ZERO);
+        balance.setPrincipalChargedBack(BigDecimal.ZERO);
         for (final WorkingCapitalLoanCharge charge : charges) {
             charge.setAmountPaid(BigDecimal.ZERO);
             charge.setPaid(false);
@@ -264,6 +266,7 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
 
         final List<PrincipalPayment> principalPayments = new ArrayList<>();
         final List<PrincipalAdjustment> principalAdjustments = new ArrayList<>();
+        final List<PrincipalChargeback> principalChargebacks = new ArrayList<>();
         final List<WorkingCapitalLoanTransactionAllocation> updatedAllocations = new ArrayList<>();
         final List<WorkingCapitalLoanTransaction> adjustedTransactions = new ArrayList<>();
         boolean afterChargeOff = false;
@@ -295,6 +298,22 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
                 updatedAllocation = applyCreditBalanceRefundAllocation(txn, excessPrincipal, overpaymentPortion);
                 updatedAllocations.add(updatedAllocation);
                 principalAdjustments.add(new PrincipalAdjustment(txn.getTransactionDate(), excessPrincipal));
+            } else if (isChargeback(txn)) {
+                // A chargeback is paid back by the overpayment recomputed so far, and the rest is principal owed again,
+                // the same split as when it was booked.
+                final WorkingCapitalLoanTransactionAllocation storedAllocation = txn.getAllocation();
+                hadStoredAllocation = storedAllocation != null;
+                final BigDecimal overpaymentPortion = balance.applyChargeback(txn.getTransactionAmount());
+                final BigDecimal principalPortion = MathUtil.subtract(txn.getTransactionAmount(), overpaymentPortion);
+                allocationChanged = !hadStoredAllocation
+                        || !creditBalanceRefundAllocationMatches(storedAllocation, principalPortion, overpaymentPortion);
+                updatedAllocation = applyChargebackAllocation(txn, principalPortion, overpaymentPortion);
+                updatedAllocations.add(updatedAllocation);
+                // Its principal goes back into the schedule as a negative payment on its own date; the repayment it
+                // took
+                // back keeps its own payment.
+                principalChargebacks.add(new PrincipalChargeback(txn.getTransactionDate(), principalPortion,
+                        txn.getCreatedDate().orElse(null), txn.getId()));
             } else {
                 // Allocate against the live (running) balance/charges so the decision is made against the remaining
                 // outstanding after the previously replayed transactions. The transaction is an immutable ledger fact:
@@ -331,7 +350,8 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
         // The amortization schedule depends on the principal paid per day, which can shift when the principal portions
         // are re-allocated; rebuild it from the recomputed portions, then re-inject the over-refunded principal on the
         // date of the refund that created it.
-        amortizationScheduleWriteService.rebuildScheduleFromPrincipalPayments(loan, principalPayments, principalAdjustments);
+        amortizationScheduleWriteService.rebuildScheduleFromPrincipalPayments(loan, principalPayments, principalAdjustments,
+                principalChargebacks);
 
         adjustTransactionEventPublisher.publishReprocessed(loan.getId(), preReplaySnapshots, adjustedTransactions);
         notifyChargeOffLifted(loan, chargeOffLifted);
@@ -355,6 +375,10 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
 
     private boolean isCreditBalanceRefund(final WorkingCapitalLoanTransaction txn) {
         return txn.getTypeOf() == LoanTransactionType.CREDIT_BALANCE_REFUND;
+    }
+
+    private boolean isChargeback(final WorkingCapitalLoanTransaction txn) {
+        return txn.getTypeOf() == LoanTransactionType.CHARGEBACK;
     }
 
     private boolean isChargeOff(final WorkingCapitalLoanTransaction txn) {
@@ -469,6 +493,20 @@ public class WorkingCapitalLoanTransactionReprocessingServiceImpl implements Wor
         final WorkingCapitalLoanTransactionAllocation existing = txn.getAllocation();
         if (existing == null) {
             return WorkingCapitalLoanTransactionAllocation.forCreditBalanceRefund(txn, principalPortion, overpaymentPortion);
+        }
+        existing.setPrincipalPortion(principalPortion);
+        existing.setFeeChargesPortion(BigDecimal.ZERO);
+        existing.setPenaltyChargesPortion(BigDecimal.ZERO);
+        existing.setOverpaymentPortion(overpaymentPortion);
+        return existing;
+    }
+
+    /** As {@link #applyCreditBalanceRefundAllocation}, for a chargeback. */
+    private WorkingCapitalLoanTransactionAllocation applyChargebackAllocation(final WorkingCapitalLoanTransaction txn,
+            final BigDecimal principalPortion, final BigDecimal overpaymentPortion) {
+        final WorkingCapitalLoanTransactionAllocation existing = txn.getAllocation();
+        if (existing == null) {
+            return WorkingCapitalLoanTransactionAllocation.forChargeback(txn, principalPortion, overpaymentPortion);
         }
         existing.setPrincipalPortion(principalPortion);
         existing.setFeeChargesPortion(BigDecimal.ZERO);

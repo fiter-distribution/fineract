@@ -40,8 +40,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.stream.Stream;
-import org.apache.fineract.accounting.journalentry.data.AccountingBridgeDataDTO;
-import org.apache.fineract.accounting.journalentry.service.JournalEntryWritePlatformService;
 import org.apache.fineract.infrastructure.configuration.domain.ConfigurationDomainService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
 import org.apache.fineract.infrastructure.core.domain.ExternalId;
@@ -67,9 +65,9 @@ import org.apache.fineract.portfolio.loanaccount.domain.LoanRepaymentScheduleIns
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransaction;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionRepository;
-import org.apache.fineract.portfolio.loanaccount.domain.SingleLoanChargeRepaymentScheduleProcessingWrapper;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.data.OverdueLoanScheduleData;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
+import org.apache.fineract.portfolio.loanaccount.repository.LoanDeferredChargeBalanceRepository;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeApiJsonValidator;
 import org.apache.fineract.portfolio.loanaccount.serialization.LoanChargeValidator;
 import org.apache.fineract.portfolio.loanproduct.domain.LoanProduct;
@@ -82,7 +80,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -101,7 +98,6 @@ class LoanChargeWritePlatformServiceImplTest {
     private static final LocalDate BUSINESS_DATE_BEFORE = LocalDate.of(2024, 2, 14);
     private static final String CURRENCY_CODE = "USD";
 
-    @InjectMocks
     private LoanChargeWritePlatformServiceImpl loanChargeWritePlatformService;
 
     @Mock
@@ -153,13 +149,7 @@ class LoanChargeWritePlatformServiceImplTest {
     private MonetaryCurrency monetaryCurrency;
 
     @Mock
-    private JournalEntryWritePlatformService journalEntryWritePlatformService;
-
-    @Mock
     private LoanChargeValidator loanChargeValidator;
-
-    @Mock
-    private LoanAccrualTransactionBusinessEventService loanAccrualTransactionBusinessEventService;
 
     @Mock
     private ReprocessLoanTransactionsService reprocessLoanTransactionsService;
@@ -172,9 +162,6 @@ class LoanChargeWritePlatformServiceImplTest {
 
     @Mock
     private ChargeCalculationType chargeCalculationType;
-
-    @Mock
-    private SingleLoanChargeRepaymentScheduleProcessingWrapper wrapper;
 
     @Mock
     private LoanLifecycleStateMachine loanLifecycleStateMachine;
@@ -200,8 +187,35 @@ class LoanChargeWritePlatformServiceImplTest {
     @Mock
     private ExternalIdFactory externalIdFactory;
 
+    @Mock
+    private LoanDeferredChargeWritePlatformService loanDeferredChargeWritePlatformService;
+
     @BeforeEach
     void setUp() {
+        // build the real services around the mocks, as @InjectMocks did for the single class before the split
+        final LoanChargeWriteHelper loanChargeWriteHelper = new LoanChargeWriteHelper(loanChargeRepository, loanUtilService, null,
+                configurationDomainService, loanAccrualsProcessingService, loanChargeValidator, loanScheduleService,
+                reprocessLoanTransactionsService, loanAccountService, loanChargeService, loanDeferredChargeWritePlatformService);
+        loanChargeWritePlatformService = new LoanChargeWritePlatformServiceImpl(
+                new LoanChargeAddUpdateWritePlatformService(loanChargeApiJsonValidator, loanAssembler, chargeRepository,
+                        businessEventNotifierService, loanTransactionRepository, null, loanAccountDomainService, null, loanUtilService,
+                        loanLifecycleStateMachine, externalIdFactory, loanChargeAssembler, loanAccrualsProcessingService,
+                        loanChargeValidator, loanScheduleService, reprocessLoanTransactionsService, loanChargeService,
+                        loanChargeWriteHelper),
+                new LoanChargeWaiverWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService,
+                        loanTransactionRepository, null, loanAccountDomainService, loanUtilService, loanChargeReadPlatformService,
+                        loanLifecycleStateMachine, externalIdFactory, loanAccrualsProcessingService, loanChargeValidator,
+                        loanScheduleService, reprocessLoanTransactionsService, journalEntryPoster, loanChargeWriteHelper,
+                        mock(LoanDeferredChargeBalanceRepository.class)),
+                new LoanChargePaymentWritePlatformService(loanChargeApiJsonValidator, loanAssembler, businessEventNotifierService, null,
+                        loanAccountDomainService, null, loanUtilService, loanLifecycleStateMachine, null, fromApiJsonHelper,
+                        externalIdFactory, null, null, null, null, loanChargeValidator, loanScheduleService,
+                        reprocessLoanTransactionsService, loanAccountService, journalEntryPoster, loanChargeWriteHelper),
+                new LoanOverdueChargeWritePlatformService(loanAssembler, chargeRepository, businessEventNotifierService, null,
+                        loanAccountDomainService, loanChargeRepository, null, loanUtilService, loanChargeReadPlatformService,
+                        fromApiJsonHelper, configurationDomainService, loanChargeAssembler, loanAccrualsProcessingService,
+                        loanScheduleService, reprocessLoanTransactionsService, loanAccountService, null, loanChargeWriteHelper));
+
         when(loanAssembler.assembleFromInUserScope(LOAN_ID)).thenReturn(loan);
         when(chargeRepository.findOneWithNotFoundDetection(anyLong())).thenReturn(chargeDefinition);
         when(chargeDefinition.getChargeTimeType()).thenReturn(SPECIFIED_DUE_DATE);
@@ -235,7 +249,6 @@ class LoanChargeWritePlatformServiceImplTest {
         when(loan.isCashBasedAccountingEnabledOnLoanProduct()).thenReturn(false);
         when(loan.isUpfrontAccrualAccountingEnabledOnLoanProduct()).thenReturn(false);
 
-        doNothing().when(journalEntryWritePlatformService).createJournalEntriesForLoan(any(AccountingBridgeDataDTO.class));
         doNothing().when(loanChargeService).addLoanCharge(any(Loan.class), any(LoanCharge.class));
     }
 
@@ -378,6 +391,34 @@ class LoanChargeWritePlatformServiceImplTest {
 
         verify(loanAccrualsProcessingService, times(1)).processRealTimeChargeAccruals(loan,
                 List.of(firstTrancheCharge, secondTrancheCharge));
+    }
+
+    @ParameterizedTest(name = "loan {0}, tranche not disbursed yet: {1} -> deferred on add: {2}")
+    @MethodSource("downPaymentFeeDeferralCases")
+    @DisplayName("A down payment fee added after its tranche was disbursed is deferred on its due date")
+    void shouldDeferAddedDownPaymentFee_OnlyWhenItsTrancheIsDisbursed(final LoanStatus loanStatus, final boolean awaitingDisbursement,
+            final boolean deferred) {
+        final LocalDate dueDate = LocalDate.of(2024, 2, 1);
+        when(loan.getStatus()).thenReturn(loanStatus);
+        when(loan.getMaturityDate()).thenReturn(MATURITY_DATE);
+        when(loan.getDisbursementDate()).thenReturn(dueDate);
+        when(loanCharge.getDueLocalDate()).thenReturn(dueDate);
+        when(loanCharge.isAmortized()).thenReturn(true);
+        when(loanCharge.isDueAtDownPayment()).thenReturn(true);
+        when(loanCharge.isDownPaymentFeeAwaitingDisbursement()).thenReturn(awaitingDisbursement);
+
+        try (MockedStatic<DateUtils> mockedDateUtils = mockStatic(DateUtils.class)) {
+            mockedDateUtils.when(DateUtils::getBusinessLocalDate).thenReturn(BUSINESS_DATE_BEFORE);
+
+            loanChargeWritePlatformService.addLoanCharge(LOAN_ID, jsonCommand);
+        }
+
+        verify(loanDeferredChargeWritePlatformService, times(deferred ? 1 : 0)).createForEffectiveCharge(loan, loanCharge, dueDate);
+    }
+
+    private static Stream<Arguments> downPaymentFeeDeferralCases() {
+        return Stream.of(Arguments.of(LoanStatus.ACTIVE, false, true), Arguments.of(LoanStatus.ACTIVE, true, false),
+                Arguments.of(LoanStatus.APPROVED, false, false));
     }
 
     private static LoanDisbursementDetails pendingTranche(final LocalDate expectedDisbursementDate) {

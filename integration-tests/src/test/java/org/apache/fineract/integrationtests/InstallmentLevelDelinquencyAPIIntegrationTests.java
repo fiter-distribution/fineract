@@ -32,7 +32,6 @@ import org.apache.fineract.client.models.PostLoanProductsRequest;
 import org.apache.fineract.client.models.PostLoansResponse;
 import org.apache.fineract.client.models.PutLoanProductsProductIdRequest;
 import org.apache.fineract.client.models.PutLoansLoanIdRequest;
-import org.apache.fineract.client.models.PutLoansLoanIdResponse;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignDelinquencyHelper;
 import org.apache.fineract.integrationtests.client.feign.modules.LoanTestData;
@@ -69,7 +68,8 @@ public class InstallmentLevelDelinquencyAPIIntegrationTests extends FeignLoanTes
             loanProductsRequest.setDelinquencyBucketId(delinquencyBucketId.longValue());
             Long productId = createLoanProduct(loanProductsRequest);
 
-            // Apply and Approve Loan
+            // Apply and Approve Loan. The loan does not set installment level delinquency, so it uses the product
+            // setting.
             Long loanId = applyAndApproveLoan(clientId, productId, "01 January 2023", 1250.0, 4);
 
             // Disburse Loan
@@ -341,54 +341,6 @@ public class InstallmentLevelDelinquencyAPIIntegrationTests extends FeignLoanTes
     }
 
     @Test
-    public void testLoanInheritsInstallmentLevelSettingFromLoanProductIfNotSet() {
-        runAt("31 May 2023", () -> {
-            // Create Client
-            Long clientId = createClient();
-
-            // Create DelinquencyBuckets
-            Long delinquencyBucketId = delinquencyHelper.createBucket(List.of(//
-                    Pair.of(1, 10), //
-                    Pair.of(11, 30), //
-                    Pair.of(31, 60), //
-                    Pair.of(61, null)//
-            ));
-
-            // Create Loan Product
-            PostLoanProductsRequest loanProductsRequest = create1InstallmentAmountInMultiplesOf4Period1MonthLongWithInterestAndAmortizationProduct(
-                    LoanTestData.InterestType.FLAT, LoanTestData.AmortizationType.EQUAL_INSTALLMENTS);
-            // set installment level delinquency as true
-            loanProductsRequest.setEnableInstallmentLevelDelinquency(true);
-            loanProductsRequest.setDelinquencyBucketId(delinquencyBucketId.longValue());
-            Long productId = createLoanProduct(loanProductsRequest);
-
-            // Apply and Approve Loan, do not set installment level delinquency
-            Long loanId = applyAndApproveLoan(clientId, productId, "01 January 2023", 1250.0, 4);
-
-            // Disburse Loan
-            disburseLoan(loanId, BigDecimal.valueOf(1250), "01 January 2023");
-
-            // Verify Repayment Schedule and Due Dates
-            verifyRepaymentSchedule(loanId, //
-                    installment(1250.0, null, "01 January 2023"), //
-                    installment(312.0, false, "31 January 2023"), // 120 days delinquent -> range4
-                    installment(312.0, false, "02 March 2023"), // 90 days delinquent -> range4
-                    installment(312.0, false, "01 April 2023"), // 60 days delinquent -> range3
-                    installment(314.0, false, "01 May 2023") // 30 days delinquent -> range2
-            );
-
-            // since the installment level delinquency is inherited from loan product, therefore it
-            // is calculated
-            verifyDelinquency(loanId, 120, "1250.0", //
-                    delinquency(11, 30, "314.0"), // 4th installment
-                    delinquency(31, 60, "312.0"), // 3rd installment
-                    delinquency(61, null, "624.0") // 1st installment + 2nd installment
-            );
-        });
-
-    }
-
-    @Test
     public void tesInstallmentLevelSettingForLoanWithLoanProductWithoutDelinquencyBucketValidation() {
 
         runAt("31 May 2023", () -> {
@@ -442,9 +394,8 @@ public class InstallmentLevelDelinquencyAPIIntegrationTests extends FeignLoanTes
             assertThat(loanResponse.getEnableInstallmentLevelDelinquency()).isFalse();
 
             // Modify installment level delinquency as true for loan
-            PutLoansLoanIdResponse loansModificationResponse = modifyLoanApplication(loanId, "modify",
-                    new PutLoansLoanIdRequest().clientId(clientId).productId(productId).loanType("individual")
-                            .enableInstallmentLevelDelinquency(true).locale("en").dateFormat(DATETIME_PATTERN));
+            modifyLoanApplication(loanId, "modify", new PutLoansLoanIdRequest().clientId(clientId).productId(productId)
+                    .loanType("individual").enableInstallmentLevelDelinquency(true).locale("en").dateFormat(DATETIME_PATTERN));
 
             // verify installment level delinquency setting for loan
             loanResponse = getLoanDetails(loanId);
@@ -543,7 +494,7 @@ public class InstallmentLevelDelinquencyAPIIntegrationTests extends FeignLoanTes
 
         runAt("31 May 2023", () -> {
             // Create Client
-            Long clientId = createClient();
+            createClient();
 
             // Create Loan Product without delinquency bucket
             PostLoanProductsRequest loanProductsRequest = create1InstallmentAmountInMultiplesOf4Period1MonthLongWithInterestAndAmortizationProduct(
@@ -567,7 +518,7 @@ public class InstallmentLevelDelinquencyAPIIntegrationTests extends FeignLoanTes
 
         runAt("31 May 2023", () -> {
             // Create Client
-            Long clientId = createClient();
+            createClient();
 
             // Create Loan Product without delinquency bucket
             PostLoanProductsRequest loanProductsRequest = create1InstallmentAmountInMultiplesOf4Period1MonthLongWithInterestAndAmortizationProduct(

@@ -72,9 +72,8 @@ public class RepaymentReverseExternalIdTest extends FeignLoanTestBase {
 
             final Long loanId = createLoanAccount(clientId, loanProductId, loanExternalId);
 
-            final PostLoansLoanIdTransactionsResponse repaymentTransaction1 = makeLoanRepayment(loanExternalId,
-                    new PostLoansLoanIdTransactionsRequest().dateFormat("dd MMMM yyyy").transactionDate(firstRepaymentDate).locale("en")
-                            .transactionAmount(firstRepaymentAmount));
+            makeLoanRepayment(loanExternalId, new PostLoansLoanIdTransactionsRequest().dateFormat("dd MMMM yyyy")
+                    .transactionDate(firstRepaymentDate).locale("en").transactionAmount(firstRepaymentAmount));
 
             final PostLoansLoanIdTransactionsResponse repaymentTransaction2 = makeLoanRepayment(loanExternalId,
                     new PostLoansLoanIdTransactionsRequest().dateFormat("dd MMMM yyyy").transactionDate(secondRepaymentDate).locale("en")
@@ -101,7 +100,7 @@ public class RepaymentReverseExternalIdTest extends FeignLoanTestBase {
     private PostLoanProductsRequest loanProductsRequest(String loanExternalId) {
         LoanTestAccounts accounts = getAccounts();
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
 
         List<Integer> principalVariationsForBorrowerCycle = new ArrayList<>();
         List<Integer> numberOfRepaymentVariationsForBorrowerCycle = new ArrayList<>();

@@ -56,6 +56,8 @@ public abstract class TestContextKey {
     public static final String LOAN_REFUND_RESPONSE = "loanRefundResponse";
     public static final String ERROR_RESPONSE = "errorResponse";
     public static final String LOAN_REAGING_RESPONSE = "loanReAgingResponse";
+    public static final String LOAN_SCHEDULE_DUE_DATES = "loanScheduleDueDates";
+    public static final String LOAN_RECALCULATION_SNAPSHOT = "loanRecalculationSnapshot";
     public static final String LOAN_REAGING_UNDO_RESPONSE = "loanReAgingUndoResponse";
     public static final String LOAN_REAGING_PREVIEW_RESPONSE = "loanReAgingPreviewResponse";
     public static final String LOAN_REAMORTIZATION_RESPONSE = "loanReAmortizationResponse";
@@ -272,6 +274,8 @@ public abstract class TestContextKey {
     public static final String LOAN_FRAUD_MODIFY_RESPONSE = "loanFraudModifyResponse";
     public static final String DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_EUR = "defaultSavingsProductCreateResponseEur";
     public static final String DEFAULT_SAVINGS_PRODUCT_CREATE_RESPONSE_USD = "defaultSavingsProductCreateResponseUsd";
+    public static final String SHARE_PRODUCT_ID = "shareProductId";
+    public static final String SHARE_DIVIDEND_ID = "shareDividendId";
     public static final String TRANSACTION_IDEMPOTENCY_KEY = "transactionIdempotencyKey";
     public static final String LOAN_CHARGE_OFF_RESPONSE = "loanChargeOffResponse";
     public static final String LOAN_CHARGE_OFF_UNDO_RESPONSE = "loanChargeOffUndoResponse";

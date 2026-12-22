@@ -21,33 +21,32 @@ package org.apache.fineract.infrastructure.event.external.service;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
-import org.apache.fineract.infrastructure.core.service.JdbcTemplateFactory;
 import org.apache.fineract.infrastructure.core.service.tenant.TenantDetailsService;
 import org.apache.fineract.infrastructure.event.external.exception.ExternalEventConfigurationNotFoundException;
 import org.apache.fineract.infrastructure.event.external.service.validation.ExternalEventSourceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 public class ExternalEventConfigurationValidationServiceTest {
 
     @Mock
-    private JdbcTemplateFactory jdbcTemplateFactory;
+    private TransactionTemplate transactionTemplate;
 
     @Mock
     private TenantDetailsService tenantDetailsService;
@@ -55,11 +54,15 @@ public class ExternalEventConfigurationValidationServiceTest {
     @Mock
     private ExternalEventSourceService externalEventSourceService;
 
+    @Mock
+    private SQLQueryFactory queryFactory;
+
     private ExternalEventConfigurationValidationService underTest;
 
     @BeforeEach
     public void setUp() {
-        underTest = new ExternalEventConfigurationValidationService(tenantDetailsService, jdbcTemplateFactory, externalEventSourceService);
+        underTest = new ExternalEventConfigurationValidationService(tenantDetailsService, transactionTemplate, externalEventSourceService,
+                queryFactory);
     }
 
     @Test
@@ -116,27 +119,30 @@ public class ExternalEventConfigurationValidationServiceTest {
                 "LoanTransactionLoanWithdrawalPostBusinessEvent", "LoanUndoLoanWithdrawalBusinessEvent",
                 "LoanBuyDownFeeTransactionCreatedBusinessEvent", "LoanBuyDownFeeAdjustmentTransactionCreatedBusinessEvent",
                 "LoanBuyDownFeeAmortizationTransactionCreatedBusinessEvent",
-                "LoanBuyDownFeeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanApprovedAmountChangedBusinessEvent",
+                "LoanBuyDownFeeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanDeferredChargeTransactionCreatedBusinessEvent",
+                "LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent",
+                "LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanApprovedAmountChangedBusinessEvent",
                 "SavingsAccountsStayedLockedBusinessEvent", "SavingsAccountForceWithdrawalBusinessEvent",
                 "WorkingCapitalLoanDisbursalTransactionBusinessEvent", "WorkingCapitalLoanUndoDisbursalTransactionBusinessEvent",
                 "WorkingCapitalLoanRepaymentTransactionBusinessEvent", "WorkingCapitalLoanDiscountFeeTransactionBusinessEvent",
                 "WorkingCapitalLoanDiscountFeeAdjustmentTransactionBusinessEvent", "WorkingCapitalLoanChargeAdjustmentPreBusinessEvent",
                 "WorkingCapitalLoanChargeAdjustmentPostBusinessEvent", "WorkingCapitalLoanChargeAdjustmentTransactionBusinessEvent",
-                "WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent", "WorkingCapitalLoanCreatedBusinessEvent",
-                "WorkingCapitalLoanApplicationModifiedBusinessEvent", "WorkingCapitalLoanApprovedBusinessEvent",
-                "WorkingCapitalLoanUndoApprovalBusinessEvent", "WorkingCapitalLoanRejectedBusinessEvent",
-                "WorkingCapitalLoanDisbursalBusinessEvent", "WorkingCapitalLoanUndoDisbursalBusinessEvent",
-                "WorkingCapitalLoanStatusChangedBusinessEvent", "WorkingCapitalLoanBalanceChangedBusinessEvent",
-                "WorkingCapitalLoanDelinquencyRangeChangeBusinessEvent", "WorkingCapitalLoanWriteOffTransactionBusinessEvent",
-                "WorkingCapitalLoanUndoWriteOffTransactionBusinessEvent", "WorkingCapitalLoanWrittenOffBusinessEvent",
-                "WorkingCapitalLoanUndoWrittenOffBusinessEvent", "WorkingCapitalLoanRecoveryPaymentTransactionBusinessEvent",
-                "WorkingCapitalLoanPeriodPaymentRateChangedBusinessEvent", "WorkingCapitalLoanDelinquencyScheduleChangedBusinessEvent",
-                "WorkingCapitalLoanDelinquencyDisableBusinessEvent", "WorkingCapitalLoanDelinquencyEnableBusinessEvent",
-                "WorkingCapitalLoanBreachScheduleChangedBusinessEvent", "WorkingCapitalLoanBreachDisableBusinessEvent",
-                "WorkingCapitalLoanBreachEnableBusinessEvent", "WorkingCapitalLoanChargeOffBusinessEvent",
-                "WorkingCapitalLoanFraudChangedBusinessEvent", "WorkingCapitalLoanPayoutRefundTransactionBusinessEvent",
-                "WorkingCapitalLoanGoodwillCreditTransactionBusinessEvent", "WorkingCapitalLoanAdjustTransactionBusinessEvent",
-                "WorkingCapitalLoanChargeOffTransactionBusinessEvent", "WorkingCapitalLoanDiscountFeeAmortizationTransactionBusinessEvent",
+                "WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent", "WorkingCapitalLoanChargebackTransactionBusinessEvent",
+                "WorkingCapitalLoanCreatedBusinessEvent", "WorkingCapitalLoanApplicationModifiedBusinessEvent",
+                "WorkingCapitalLoanApprovedBusinessEvent", "WorkingCapitalLoanUndoApprovalBusinessEvent",
+                "WorkingCapitalLoanRejectedBusinessEvent", "WorkingCapitalLoanDisbursalBusinessEvent",
+                "WorkingCapitalLoanUndoDisbursalBusinessEvent", "WorkingCapitalLoanStatusChangedBusinessEvent",
+                "WorkingCapitalLoanBalanceChangedBusinessEvent", "WorkingCapitalLoanDelinquencyRangeChangeBusinessEvent",
+                "WorkingCapitalLoanWriteOffTransactionBusinessEvent", "WorkingCapitalLoanUndoWriteOffTransactionBusinessEvent",
+                "WorkingCapitalLoanWrittenOffBusinessEvent", "WorkingCapitalLoanUndoWrittenOffBusinessEvent",
+                "WorkingCapitalLoanRecoveryPaymentTransactionBusinessEvent", "WorkingCapitalLoanPeriodPaymentRateChangedBusinessEvent",
+                "WorkingCapitalLoanDelinquencyScheduleChangedBusinessEvent", "WorkingCapitalLoanDelinquencyDisableBusinessEvent",
+                "WorkingCapitalLoanDelinquencyEnableBusinessEvent", "WorkingCapitalLoanBreachScheduleChangedBusinessEvent",
+                "WorkingCapitalLoanBreachDisableBusinessEvent", "WorkingCapitalLoanBreachEnableBusinessEvent",
+                "WorkingCapitalLoanChargeOffBusinessEvent", "WorkingCapitalLoanFraudChangedBusinessEvent",
+                "WorkingCapitalLoanPayoutRefundTransactionBusinessEvent", "WorkingCapitalLoanGoodwillCreditTransactionBusinessEvent",
+                "WorkingCapitalLoanAdjustTransactionBusinessEvent", "WorkingCapitalLoanChargeOffTransactionBusinessEvent",
+                "WorkingCapitalLoanDiscountFeeAmortizationTransactionBusinessEvent",
                 "WorkingCapitalLoanDiscountFeeAmortizationAdjustmentTransactionBusinessEvent", "WorkingCapitalLoanAddChargeBusinessEvent",
                 "WorkingCapitalLoanJournalEntryCreatedBusinessEvent", "WorkingCapitalLoanBreachPastDueChangeBusinessEvent",
                 "WorkingCapitalLoanUndoChargeOffBusinessEvent", "WorkingCapitalLoanBreachChangeBusinessEvent",
@@ -152,10 +158,8 @@ public class ExternalEventConfigurationValidationServiceTest {
         List<FineractPlatformTenant> tenants = List
                 .of(new FineractPlatformTenant(1L, "default", "Default Tenant", "Europe/Budapest", null));
 
-        JdbcTemplate jdbcTemplate = Mockito.mock(JdbcTemplate.class);
         when(tenantDetailsService.findAllTenants()).thenReturn(tenants);
-        when(jdbcTemplateFactory.create(any())).thenReturn(jdbcTemplate);
-        when(jdbcTemplate.queryForList(anyString(), eq(String.class))).thenReturn(configurations);
+        when(transactionTemplate.execute(ArgumentMatchers.<TransactionCallback<List<String>>>any())).thenReturn(configurations);
         List<String> sourcePackage = List.of("org.apache.fineract");
         when(externalEventSourceService.getSourcePackages()).thenReturn(sourcePackage);
         // when
@@ -163,7 +167,7 @@ public class ExternalEventConfigurationValidationServiceTest {
 
         // then
         verify(tenantDetailsService).findAllTenants();
-        verify(jdbcTemplateFactory, times(1)).create(any());
+        verify(transactionTemplate, times(1)).execute(any());
     }
 
     @Test
@@ -172,10 +176,8 @@ public class ExternalEventConfigurationValidationServiceTest {
         List<FineractPlatformTenant> tenants = Arrays
                 .asList(new FineractPlatformTenant(1L, "default", "Default Tenant", "Europe/Budapest", null));
 
-        JdbcTemplate jdbcTemplate = Mockito.mock(JdbcTemplate.class);
         when(tenantDetailsService.findAllTenants()).thenReturn(tenants);
-        when(jdbcTemplateFactory.create(any())).thenReturn(jdbcTemplate);
-        when(jdbcTemplate.queryForList(anyString(), eq(String.class))).thenReturn(new ArrayList<>());
+        when(transactionTemplate.execute(ArgumentMatchers.<TransactionCallback<List<String>>>any())).thenReturn(new ArrayList<>());
         List<String> sourcePackage = Arrays.asList("org.apache.fineract");
         when(externalEventSourceService.getSourcePackages()).thenReturn(sourcePackage);
         // when
@@ -245,19 +247,20 @@ public class ExternalEventConfigurationValidationServiceTest {
                 "LoanTransactionLoanWithdrawalPostBusinessEvent", "LoanUndoLoanWithdrawalBusinessEvent",
                 "LoanBuyDownFeeTransactionCreatedBusinessEvent", "LoanBuyDownFeeAdjustmentTransactionCreatedBusinessEvent",
                 "LoanBuyDownFeeAmortizationTransactionCreatedBusinessEvent",
-                "LoanBuyDownFeeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanApprovedAmountChangedBusinessEvent",
+                "LoanBuyDownFeeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanDeferredChargeTransactionCreatedBusinessEvent",
+                "LoanDeferredChargeAmortizationTransactionCreatedBusinessEvent",
+                "LoanDeferredChargeAmortizationAdjustmentTransactionCreatedBusinessEvent", "LoanApprovedAmountChangedBusinessEvent",
                 "SavingsAccountsStayedLockedBusinessEvent", "SavingsAccountForceWithdrawalBusinessEvent",
                 "WorkingCapitalLoanDisbursalTransactionBusinessEvent", "WorkingCapitalLoanUndoDisbursalTransactionBusinessEvent",
                 "WorkingCapitalLoanRepaymentTransactionBusinessEvent", "WorkingCapitalLoanCreditBalanceRefundTransactionBusinessEvent",
-                "WorkingCapitalLoanAccountsStayedLockedBusinessEvent");
+                "WorkingCapitalLoanChargebackTransactionBusinessEvent", "WorkingCapitalLoanAccountsStayedLockedBusinessEvent");
 
         List<FineractPlatformTenant> tenants = Arrays
                 .asList(new FineractPlatformTenant(1L, "default", "Default Tenant", "Europe/Budapest", null));
 
-        JdbcTemplate jdbcTemplate = Mockito.mock(JdbcTemplate.class);
         when(tenantDetailsService.findAllTenants()).thenReturn(tenants);
-        when(jdbcTemplateFactory.create(any())).thenReturn(jdbcTemplate);
-        when(jdbcTemplate.queryForList(anyString(), eq(String.class))).thenReturn(configurationWithMissingCentersCreateBusinessEvent);
+        when(transactionTemplate.execute(ArgumentMatchers.<TransactionCallback<List<String>>>any()))
+                .thenReturn(configurationWithMissingCentersCreateBusinessEvent);
         List<String> sourcePackage = Arrays.asList("org.apache.fineract");
         when(externalEventSourceService.getSourcePackages()).thenReturn(sourcePackage);
         // when

@@ -43,7 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class FineractEntityAccessUtil {
+public class FineractEntityAccessUtil implements FineractEntityVisibilityService {
 
     private final PlatformSecurityContext context;
     private final GlobalConfigurationRepositoryWrapper globalConfigurationRepository;
@@ -69,9 +69,10 @@ public class FineractEntityAccessUtil {
         this.fineractEntityToEntityMappingRepository = fineractEntityToEntityMappingRepository;
     }
 
+    @Override
     @Transactional
     @CacheEvict(value = FineractEntityAccessReadServiceImpl.OFFICE_ENTITY_ACCESS_CACHE_NAME, allEntries = true)
-    public void checkConfigurationAndAddProductResrictionsForUserOffice(final FineractEntityAccessType fineractEntityAccessType,
+    public void checkConfigurationAndAddProductRestrictionsForUserOffice(final FineractEntityAccessType fineractEntityAccessType,
             final Long productOrChargeId) {
 
         AppUser thisUser = this.context.authenticatedUser();
@@ -105,6 +106,7 @@ public class FineractEntityAccessUtil {
 
     }
 
+    @Override
     public <T> List<T> filterVisibleToOffice_ifGlobalConfigEnabled(final FineractEntityAccessType accessType, final Long officeId,
             final Collection<T> entities, final Function<T, Long> idExtractor) {
         final GlobalConfigurationPropertyData property = this.globalConfigurationRepository
@@ -119,6 +121,7 @@ public class FineractEntityAccessUtil {
         return entities.stream().filter(entity -> access.isVisible(idExtractor.apply(entity))).collect(Collectors.toList());
     }
 
+    @Override
     public boolean isVisibleToOffice_ifGlobalConfigEnabled(final FineractEntityAccessType accessType, final Long officeId,
             final Long entityId) {
         return !filterVisibleToOffice_ifGlobalConfigEnabled(accessType, officeId, List.of(entityId), Function.identity()).isEmpty();

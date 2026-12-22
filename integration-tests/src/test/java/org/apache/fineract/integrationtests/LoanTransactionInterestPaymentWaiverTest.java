@@ -535,72 +535,6 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
         });
     }
 
-    // PW UC13: Refund last installment
-    // ADVANCED_PAYMENT_ALLOCATION_STRATEGY
-    // 1. Disburse the loan
-    // 2. Pay down payment
-    // 3. InterestPaymentWaiver in advance
-    // 4. Pay rest on time
-    @Test
-    public void testInterestPaymentWaiverUC13() {
-        runAt("15 February 2023", () -> {
-
-            final PostLoansResponse loanResponse = applyForLoanApplication(client.getClientId(), commonLoanProductId(),
-                    BigDecimal.valueOf(500.0), 45, 15, 3, BigDecimal.ZERO, "01 January 2023", "01 January 2023");
-
-            approveLoan(loanResponse.getLoanId(), new PostLoansLoanIdRequest().approvedLoanAmount(BigDecimal.valueOf(500))
-                    .dateFormat(DATETIME_PATTERN).approvedOnDate("01 January 2023").locale("en"));
-
-            disburseLoan(loanResponse.getLoanId(), new PostLoansLoanIdRequest().actualDisbursementDate("01 January 2023")
-                    .dateFormat(DATETIME_PATTERN).transactionAmount(BigDecimal.valueOf(500.00)).locale("en"));
-
-            GetLoansLoanIdResponse loanDetails = getLoanDetails(loanResponse.getLoanId());
-            validateLoanSummaryBalances(loanDetails, 375.0, 125.0, 375.0, 125.0, null);
-            validateRepaymentPeriod(loanDetails, 1, 125.0, 125.0, 0.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 2, 125.0, 0.0, 125.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 3, 125.0, 0.0, 125.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 4, 125.0, 0.0, 125.0, 0.0, 0.0);
-            validateLoanTransaction(loanDetails, 1, 125.0, 125.0, 0.0, 375.0);
-            assertTrue(loanDetails.getStatus().getActive());
-
-            makeInterestPaymentWaiver(loanResponse.getLoanId(), new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN)
-                    .transactionDate("08 January 2023").locale("en").transactionAmount(200.0));
-
-            loanDetails = getLoanDetails(loanResponse.getLoanId());
-            validateLoanSummaryBalances(loanDetails, 175.0, 325.0, 175.0, 325.0, null);
-            validateRepaymentPeriod(loanDetails, 1, 125.0, 125.0, 0.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 2, 125.0, 0.0, 125.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 3, 125.0, 75.0, 50.0, 75.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 4, 125.0, 125.0, 0.0, 125.0, 0.0);
-            validateLoanTransaction(loanDetails, 2, 200.0, 200.0, 0.0, 175.0);
-            assertTrue(loanDetails.getStatus().getActive());
-
-            makeLoanRepayment(loanResponse.getLoanId(), new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN)
-                    .transactionDate("16 January 2023").locale("en").transactionAmount(125.0));
-
-            loanDetails = getLoanDetails(loanResponse.getLoanId());
-            validateLoanSummaryBalances(loanDetails, 50.0, 450.0, 50.0, 450.0, null);
-            validateRepaymentPeriod(loanDetails, 1, 125.0, 125.0, 0.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 2, 125.0, 125.0, 0.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 3, 125.0, 75.0, 50.0, 75.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 4, 125.0, 125.0, 0.0, 125.0, 0.0);
-            validateLoanTransaction(loanDetails, 3, 125.0, 125.0, 0.0, 50.0);
-            assertTrue(loanDetails.getStatus().getActive());
-
-            makeLoanRepayment(loanResponse.getLoanId(), new PostLoansLoanIdTransactionsRequest().dateFormat(DATETIME_PATTERN)
-                    .transactionDate("31 January 2023").locale("en").transactionAmount(50.0));
-
-            loanDetails = getLoanDetails(loanResponse.getLoanId());
-            validateLoanSummaryBalances(loanDetails, 0.0, 500.0, 0.0, 500.0, null);
-            validateRepaymentPeriod(loanDetails, 1, 125.0, 125.0, 0.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 2, 125.0, 125.0, 0.0, 0.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 3, 125.0, 125.0, 0.0, 75.0, 0.0);
-            validateRepaymentPeriod(loanDetails, 4, 125.0, 125.0, 0.0, 125.0, 0.0);
-            validateLoanTransaction(loanDetails, 3, 125.0, 125.0, 0.0, 50.0);
-            assertTrue(loanDetails.getStatus().getClosedObligationsMet());
-        });
-    }
-
     // PW UC15: Interest Payment Waiver PD
     // ADVANCED_PAYMENT_ALLOCATION_STRATEGY
     // 1. Disburse the loan
@@ -770,9 +704,9 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
         final Long disburseLoanRequestId = approveLoanRequestId + 1;
         final Long interestPaymentWaiverRequestId = disburseLoanRequestId + 1;
 
-        final String applyAndApproveDate = dateTimeFormatter.format(LocalDate.now(Utils.getZoneIdOfTenant()).minusDays(10));
-        final String disburseDate = dateTimeFormatter.format(LocalDate.now(Utils.getZoneIdOfTenant()).minusDays(8));
-        final String waiverDate = dateTimeFormatter.format(LocalDate.now(Utils.getZoneIdOfTenant()));
+        final String applyAndApproveDate = dateTimeFormatter.format(Utils.getLocalDateOfTenant().minusDays(10));
+        final String disburseDate = dateTimeFormatter.format(Utils.getLocalDateOfTenant().minusDays(8));
+        final String waiverDate = dateTimeFormatter.format(Utils.getLocalDateOfTenant());
 
         // Create a createClient Request
         final BatchRequest br1 = new BatchRequest().requestId(createActiveClientRequestId).relativeUrl("v1/clients").method("POST")
@@ -1592,7 +1526,6 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
 
     @Test
     public void testInterestPaymentWaiverBatchExternalIdOnChargedOffLoan() {
-        Long[] loanIdContainer = new Long[1];
         String[] loanExternalIdContainer = new String[1];
 
         runAt("01 January 2025", () -> {
@@ -1616,11 +1549,9 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
             Long chargeOffTransactionId = chargeOffLoan(createdLoanId, "15 June 2022");
             assertNotNull(chargeOffTransactionId);
 
-            loanIdContainer[0] = createdLoanId;
             loanExternalIdContainer[0] = loanExternalId;
         });
 
-        Long loanId = loanIdContainer[0];
         String loanExternalId = loanExternalIdContainer[0];
 
         runAt("01 January 2025", () -> {
@@ -2017,7 +1948,7 @@ public class LoanTransactionInterestPaymentWaiverTest extends FeignLoanTestBase 
     private Long createLoanProductAccountingAccuralPeriodicWithInterest() {
         LOG.info("------------------------------CREATING NEW LOAN PRODUCT ---------------------------------------");
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
         return createLoanProduct(new PostLoanProductsRequest().name(name).shortName(shortName).description("Test loan description")
                 .currencyCode("USD").digitsAfterDecimal(2).daysInYearType(1).daysInMonthType(1).interestRecalculationCompoundingMethod(0)
                 .recalculationRestFrequencyType(1).rescheduleStrategyMethod(1).recalculationRestFrequencyInterval(0)

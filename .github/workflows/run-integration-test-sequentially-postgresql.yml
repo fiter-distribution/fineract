@@ -1,7 +1,14 @@
 name: Fineract Sequential Unit- & Integration tests - PostgreSQL
 
+# No other workflow starts this suite. To start it, use "Run workflow" in the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      upload_artifacts:
+        description: Upload reports and logs even when the job succeeds
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       upload_artifacts:
@@ -16,15 +23,6 @@ permissions:
   contents: read
 jobs:
   build:
-    if: >-
-      ${{
-        github.event_name == 'push' &&
-        (
-          github.ref_name == 'develop' ||
-          startsWith(github.ref_name, 'release/') ||
-          startsWith(github.ref_name, '1.')
-        )
-      }}
     runs-on: ubuntu-26.04
     timeout-minutes: 180
 
@@ -44,7 +42,7 @@ jobs:
 
     steps:
       - name: Set up JDK 25
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '25'
           distribution: 'zulu'
@@ -125,7 +123,7 @@ jobs:
             docker compose -f "$COMPOSE_FILE" exec -T db sh -lc 'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d fineract_default -c "UPDATE c_external_service_properties SET value = '\''host.docker.internal'\'' WHERE name = '\''host'\'' AND external_service_id = (SELECT id FROM c_external_service WHERE name = '\''SMTP_Email_Account'\'')"'
           }
 
-          # The twofactor and oauth2 suites need the server started with a different authentication
+          # The twofactor, oauth2 and oauth2-twofactor suites need the server started with a different authentication
           # mode, so Fineract is recreated with the matching compose override before each of them.
           recreate_fineract_with_auth_mode() {
             local override="$1"
@@ -143,7 +141,7 @@ jobs:
           configure_sms_gateway_host
 
           echo "::group::Running tests against basic authentication"
-          run_gradle test -x :twofactor-tests:test -x :oauth2-tests:test -x :fineract-e2e-tests-runner:test
+          run_gradle test -x :twofactor-tests:test -x :oauth2-tests:test -x :oauth2-twofactor-tests:test -x :fineract-e2e-tests-runner:test
           echo "::endgroup::"
 
           echo "::group::Running :twofactor-tests:test"
@@ -155,6 +153,12 @@ jobs:
           echo "::group::Running :oauth2-tests:test"
           recreate_fineract_with_auth_mode docker-compose-oauth2-test.yml
           run_gradle :oauth2-tests:test
+          echo "::endgroup::"
+
+          echo "::group::Running :oauth2-twofactor-tests:test"
+          recreate_fineract_with_auth_mode docker-compose-oauth2-twofactor-test.yml
+          configure_twofactor_smtp_host
+          run_gradle :oauth2-twofactor-tests:test
           echo "::endgroup::"
 
           # Exit with failure status if any test failed
@@ -175,6 +179,7 @@ jobs:
             integration-tests/build/reports/
             twofactor-tests/build/reports/
             oauth2-tests/build/reports/
+            oauth2-twofactor-tests/build/reports/
 
       - name: Collect Docker logs
         if: always()

@@ -33,6 +33,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -51,7 +52,9 @@ import org.apache.fineract.accounting.rule.domain.AccountingRuleRepository;
 import org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType;
 import org.apache.fineract.infrastructure.configuration.service.ConfigurationReadPlatformService;
 import org.apache.fineract.infrastructure.core.api.JsonCommand;
+import org.apache.fineract.infrastructure.core.data.ApiParameterError;
 import org.apache.fineract.infrastructure.core.domain.FineractPlatformTenant;
+import org.apache.fineract.infrastructure.core.exception.PlatformApiDataValidationException;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.security.service.PlatformSecurityContext;
 import org.apache.fineract.investor.domain.ExternalAssetOwnerRepository;
@@ -182,6 +185,72 @@ class JournalEntryWritePlatformServiceImplTest {
         assertDoesNotThrow(() -> service.createJournalEntry(command));
 
         verify(helper, times(2)).persistJournalEntry(any(JournalEntry.class));
+    }
+
+    @Test
+    void createJournalEntryRejectsZeroAmountLine() {
+        final JsonCommand command = commandWithLines(BigDecimal.ZERO, BigDecimal.TEN);
+
+        final PlatformApiDataValidationException exception = assertThrows(PlatformApiDataValidationException.class,
+                () -> service.createJournalEntry(command));
+
+        assertThat(exception.getErrors()).extracting(ApiParameterError::getParameterName).containsExactly("credits[0].amount");
+        assertThat(exception.getErrors()).extracting(ApiParameterError::getDefaultUserMessage)
+                .containsExactly("The parameter `credits[0].amount` must be greater than 0.");
+        verifyNoInteractions(officeRepositoryWrapper, helper);
+    }
+
+    @Test
+    void defineOpeningBalanceDoesNotRejectZeroAmountLine() {
+        final JsonCommand command = commandWithLines(BigDecimal.ZERO, BigDecimal.ZERO);
+        final IllegalStateException passedValidation = new IllegalStateException("validation passed");
+        when(financialActivityAccountRepositoryWrapper.findByFinancialActivityTypeWithNotFoundDetection(300)).thenThrow(passedValidation);
+
+        final IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> service.defineOpeningBalance(command));
+
+        assertThat(thrown).isSameAs(passedValidation);
+    }
+
+    @Test
+    void createJournalEntryPostsForOfficeAndUserIdsBeyondTheRangeOfALong() {
+        final JsonCommand command = commandFor(new SingleDebitOrCreditEntryCommand[] { line(10L, "5") },
+                new SingleDebitOrCreditEntryCommand[] { line(20L, "5") });
+        when(command.longValueOfParameterNamed("officeId")).thenReturn(765432L);
+        when(command.longValueOfParameterNamed("accountingRule")).thenReturn(null);
+        when(officeRepositoryWrapper.findOneWithNotFoundDetection(765432L)).thenReturn(mock(Office.class));
+        authenticateUserWithId(4321L);
+        final GLAccount glAccount = mock(GLAccount.class);
+        when(glAccount.isManualEntriesAllowed()).thenReturn(true);
+        when(glAccountRepository.findById(any())).thenReturn(Optional.of(glAccount));
+
+        final String transactionId = service.createJournalEntry(command).getTransactionId();
+
+        assertThat(transactionId).matches("[0-9a-f]{1,50}");
+        verify(helper, times(2)).persistJournalEntry(any(JournalEntry.class));
+    }
+
+    @Test
+    void revertJournalEntryPostsForOfficeAndUserIdsBeyondTheRangeOfALong() {
+        authenticateUserWithId(4321L);
+        final Office office = mock(Office.class);
+        when(office.getId()).thenReturn(765432L);
+        final JournalEntry entry = mock(JournalEntry.class);
+        when(entry.getOffice()).thenReturn(office);
+
+        assertThat(service.revertJournalEntry(List.of(entry), "reversal")).matches("[0-9a-f]{1,50}");
+
+        verify(helper, times(2)).persistJournalEntry(any(JournalEntry.class));
+    }
+
+    private void authenticateUserWithId(final Long userId) {
+        final AppUser user = mock(AppUser.class);
+        when(user.getId()).thenReturn(userId);
+        when(context.authenticatedUser()).thenReturn(user);
+    }
+
+    private JsonCommand commandWithLines(final BigDecimal creditAmount, final BigDecimal debitAmount) {
+        return commandFor(new SingleDebitOrCreditEntryCommand[] { new SingleDebitOrCreditEntryCommand(1L, creditAmount, null, Set.of()) },
+                new SingleDebitOrCreditEntryCommand[] { new SingleDebitOrCreditEntryCommand(2L, debitAmount, null, Set.of()) });
     }
 
     private JsonCommand commandFor(final SingleDebitOrCreditEntryCommand[] credits, final SingleDebitOrCreditEntryCommand[] debits) {

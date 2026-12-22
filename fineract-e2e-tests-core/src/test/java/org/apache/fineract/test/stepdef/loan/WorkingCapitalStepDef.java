@@ -31,6 +31,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,6 +97,7 @@ import org.junit.jupiter.api.Assertions;
 public class WorkingCapitalStepDef extends AbstractStepDef {
 
     private final WorkingCapitalRequestFactory workingCapitalRequestFactory;
+    private final LoanProductsRequestFactory loanProductsRequestFactory;
     private final FineractFeignClient fineractFeignClient;
     private final AccountTypeResolver accountTypeResolver;
     private final PaymentTypeResolver paymentTypeResolver;
@@ -853,7 +855,7 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
     public void updateWorkingCapitalLoanProduct() {
         final String workingCapitalProductDefaultName = DefaultWorkingCapitalLoanProduct.WCLP.getName()
                 + Utils.randomStringGenerator("_", RANDOM_NAME_SUFFIX_LENGTH);
-        final String workingCapitalProductDefaultShortName = Utils.randomStringGenerator(4);
+        final String workingCapitalProductDefaultShortName = loanProductsRequestFactory.generateShortNameSafely();
         final PutWorkingCapitalLoanProductsProductIdRequest workingCapitalLoanProductUpdateRequest = workingCapitalRequestFactory
                 .defaultWorkingCapitalLoanProductRequestUpdate() //
                 .name(workingCapitalProductDefaultName) //
@@ -876,7 +878,7 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
     public void updateWorkingCapitalLoanProductViaExternalId() {
         final String workingCapitalProductDefaultName = DefaultWorkingCapitalLoanProduct.WCLP.getName()
                 + Utils.randomStringGenerator("_", RANDOM_NAME_SUFFIX_LENGTH);
-        final String workingCapitalProductDefaultShortName = Utils.randomStringGenerator(4);
+        final String workingCapitalProductDefaultShortName = loanProductsRequestFactory.generateShortNameSafely();
         final PutWorkingCapitalLoanProductsProductIdRequest workingCapitalLoanProductUpdateRequest = workingCapitalRequestFactory
                 .defaultWorkingCapitalLoanProductRequestUpdate() //
                 .name(workingCapitalProductDefaultName) //
@@ -1685,7 +1687,7 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
     public void updateWorkingCapitalLoanProductWithBreachAndNearBreach(Long breachId, Long nearBreachId) {
         final String workingCapitalProductDefaultName = DefaultWorkingCapitalLoanProduct.WCLP.getName()
                 + Utils.randomStringGenerator("_", RANDOM_NAME_SUFFIX_LENGTH);
-        final String workingCapitalProductDefaultShortName = Utils.randomStringGenerator(4);
+        final String workingCapitalProductDefaultShortName = loanProductsRequestFactory.generateShortNameSafely();
         final PutWorkingCapitalLoanProductsProductIdRequest workingCapitalLoanProductUpdateRequest = workingCapitalRequestFactory
                 .defaultWorkingCapitalLoanProductRequestUpdate() //
                 .name(workingCapitalProductDefaultName) //
@@ -2248,6 +2250,26 @@ public class WorkingCapitalStepDef extends AbstractStepDef {
 
         assertThat(actualCodeToValue).hasSize(table.asLists().size());
         assertThat(actualCodeToValue).containsAll(table.values());
+    }
+
+    @Then("Working Capital Loan Product template has chargeback credit allocation options:")
+    public void verifyTemplateChargebackCreditAllocationOptions(final DataTable table) {
+        final GetWorkingCapitalLoanProductsTemplateResponse template = testContext()
+                .get(TestContextKey.WORKING_CAPITAL_LOAN_PRODUCT_TEMPLATE_RESPONSE);
+        final SoftAssertions assertions = new SoftAssertions();
+        for (final List<String> row : table.asLists()) {
+            final String optionList = row.get(0);
+            final List<EnumOptionData> options = switch (optionList) {
+                case "creditAllocationTransactionTypes" -> template.getCreditAllocationTransactionTypes();
+                case "creditAllocationStrategyOptions" -> template.getCreditAllocationStrategyOptions();
+                case "creditAllocationAllocationTypes" -> template.getCreditAllocationAllocationTypes();
+                default -> throw new IllegalArgumentException("Unknown credit allocation option list: " + optionList);
+            };
+            final List<String> expectedCodes = Arrays.stream(row.get(1).split(",")).map(String::trim).toList();
+            final List<String> actualCodes = options == null ? List.of() : options.stream().map(EnumOptionData::getCode).toList();
+            assertions.assertThat(actualCodes).as("template %s codes", optionList).containsExactlyElementsOf(expectedCodes);
+        }
+        assertions.assertAll();
     }
 
     @When("Admin creates a new Working Capital Loan Product with payment allocation order:")

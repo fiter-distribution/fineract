@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
@@ -88,25 +89,6 @@ public class EntityDatatableChecksIntegrationTest extends FeignLoanTestBase {
 
     @Test
     public void validateCreateDeleteDatatableCheck() {
-        // creating datatable
-        String datatableName = createAndVerifyDatatable(CLIENT_APP_TABLE_NAME);
-
-        // creating new entity datatable check
-        Long entityDatatableCheckId = EntityDatatableChecksHelper
-                .createEntityDatatableCheck(CLIENT_APP_TABLE_NAME, datatableName, 100L, null).getResourceId();
-        assertNotNull(entityDatatableCheckId, "ERROR IN CREATING THE ENTITY DATATABLE CHECK");
-
-        // deleting entity datatable check
-        EntityDatatableChecksHelper.deleteEntityDatatableCheck(entityDatatableCheckId);
-        assertNotNull(entityDatatableCheckId, "ERROR IN DELETING THE ENTITY DATATABLE CHECK");
-
-        // deleting the datatable
-        String deletedDataTableName = this.datatableHelper.deleteDatatable(datatableName).getResourceIdentifier();
-        assertEquals(datatableName, deletedDataTableName, "ERROR IN DELETING THE DATATABLE");
-    }
-
-    @Test
-    public void validateCreateDeleteEntityDatatableCheck() {
         // creating datatable
         String datatableName = createAndVerifyDatatable(CLIENT_APP_TABLE_NAME);
 
@@ -390,10 +372,10 @@ public class EntityDatatableChecksIntegrationTest extends FeignLoanTestBase {
     @Test
     public void createClientWithDatatableUsingEntitySubtype() {
         // creating datatable for client entity person subentity
-        final String datatableNamePerson = Utils.uniqueRandomStringGenerator(CLIENT_APP_TABLE_NAME + "_person_", 5).toLowerCase()
-                .toLowerCase();
-        final String datatableNameEntity = Utils.uniqueRandomStringGenerator(CLIENT_APP_TABLE_NAME + "_entity_", 5).toLowerCase()
-                .toLowerCase();
+        final String datatableNamePerson = Utils.uniqueRandomStringGenerator(CLIENT_APP_TABLE_NAME + "_person_", 5).toLowerCase(Locale.ROOT)
+                .toLowerCase(Locale.ROOT);
+        final String datatableNameEntity = Utils.uniqueRandomStringGenerator(CLIENT_APP_TABLE_NAME + "_entity_", 5).toLowerCase(Locale.ROOT)
+                .toLowerCase(Locale.ROOT);
 
         String itsAString = "itsastring";
         final List<PostColumnHeaderData> datatableColumnsList = List

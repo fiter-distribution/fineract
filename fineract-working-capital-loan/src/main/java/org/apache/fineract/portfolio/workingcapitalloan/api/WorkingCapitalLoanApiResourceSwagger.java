@@ -291,6 +291,12 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public Integer breachGraceDays;
         @Schema(description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public StringEnumOptionData breachStartType;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the delinquency range period that "
+                + "contains the chargeback date, copied from the product when the loan was created")
+        public Boolean chargebackRaisesDelinquencyMinimumPayment;
+        @Schema(example = "true", description = "Whether a chargeback raises the minimum payment of the breach period that "
+                + "contains the chargeback date, copied from the product when the loan was created")
+        public Boolean chargebackRaisesBreachMinimumPayment;
         @Schema(example = "[2024, 1, 14]", description = "Start date of the loan's breach, i.e. the fromDate of the earliest breached "
                 + "breach schedule period. Null when the loan is not in breach")
         public LocalDate breachStartDate;
@@ -310,6 +316,8 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         @Schema(example = "[2024, 1, 14]", description = "Last closed business date (COB)")
         public LocalDate lastClosedBusinessDate;
         public List<GetPaymentAllocation> paymentAllocation;
+        @Schema(description = "The loan's own credit allocation rules, copied from the product at creation or given on the application")
+        public List<WorkingCapitalLoanProductApiResourceSwagger.GetWorkingCapitalLoanProductsResponse.GetWorkingCapitalCreditAllocation> creditAllocation;
         /**
          * Full list of disbursement details (for multi-disbursement support).
          */
@@ -371,12 +379,15 @@ public final class WorkingCapitalLoanApiResourceSwagger {
             private GetWorkingCapitalLoanSummary() {}
 
             public CurrencyData currency;
-            @Schema(description = "Total principal due: original principal plus principalAdjustment. Already inclusive of "
-                    + "principalAdjustment — do not add the two together.")
+            @Schema(description = "Total principal due: original principal plus principalAdjustment and principalChargedBack. Already "
+                    + "inclusive of both - do not add them together.")
             public BigDecimal principal;
             public BigDecimal principalPaid;
             @Schema(description = "Principal re-injected by an over-refunding credit balance refund. Already included in principal.")
             public BigDecimal principalAdjustment;
+            @Schema(description = "Principal owed again because of chargebacks: the part of the chargebacks the overpayment did not pay back. "
+                    + "Already included in principal.")
+            public BigDecimal principalChargedBack;
             public BigDecimal principalOutstanding;
             public BigDecimal fee;
             public BigDecimal feePaid;
@@ -456,6 +467,8 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public BigDecimal principalPaid;
         @Schema(example = "0.00")
         public BigDecimal principalAdjustment;
+        @Schema(example = "0.00", description = "Principal owed again because of chargebacks")
+        public BigDecimal principalChargedBack;
         @Schema(example = "10000.00")
         public BigDecimal principalOutstanding;
         @Schema(example = "10000.00")
@@ -608,6 +621,9 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         @Schema(example = "DISBURSEMENT", description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public String breachStartType;
         public List<PostPaymentAllocationRule> paymentAllocation;
+        @Schema(description = "Overrides the product's credit allocation rules for this loan; an empty list leaves the loan without "
+                + "rules (a chargeback goes to principal only)")
+        public List<WorkingCapitalLoanProductApiResourceSwagger.PostWorkingCapitalLoanProductsRequest.PostWorkingCapitalCreditAllocation> creditAllocation;
         @Schema(description = """
                 Optional array of originators to associate with this loan. \
                 Each entry can reference an existing originator by 'id' or 'externalId'. \
@@ -765,7 +781,10 @@ public final class WorkingCapitalLoanApiResourceSwagger {
         public Integer breachGraceDays;
         @Schema(example = "DISBURSEMENT", description = "Breach start type: LOAN_CREATION or DISBURSEMENT")
         public String breachStartType;
+        @Schema(description = "Replaces the loan's payment allocation rules; null or no value keeps them")
         public List<PostWorkingCapitalLoansRequest.PostPaymentAllocationRule> paymentAllocation;
+        @Schema(description = "Replaces the loan's credit allocation rules; an empty list removes them, null or no value keeps them")
+        public List<WorkingCapitalLoanProductApiResourceSwagger.PostWorkingCapitalLoanProductsRequest.PostWorkingCapitalCreditAllocation> creditAllocation;
 
         @Schema(example = "en_GB")
         public String locale;

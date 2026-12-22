@@ -18,30 +18,40 @@
  */
 package org.apache.fineract.integrationtests;
 
+import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import org.apache.fineract.accounting.common.AccountingConstants;
 import org.apache.fineract.client.feign.FineractFeignClient;
 import org.apache.fineract.client.feign.services.StandingInstructionsHistoryApi.RetrieveAllStandingInstructionHistoryQueryParams;
+import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.GetFinancialActivityAccountsResponse;
 import org.apache.fineract.client.models.GetLoansLoanIdResponse;
 import org.apache.fineract.client.models.GetPageItemsStandingInstructionSwagger;
 import org.apache.fineract.client.models.GetStandingInstructionHistoryPageItemsResponse;
 import org.apache.fineract.client.models.GetStandingInstructionsResponse;
 import org.apache.fineract.client.models.PostFinancialActivityAccountsRequest;
+import org.apache.fineract.client.models.PostLoansLoanIdRequest;
+import org.apache.fineract.client.models.PostLoansRequestChargeData;
+import org.apache.fineract.client.models.StandingInstructionUpdateRequest;
 import org.apache.fineract.integrationtests.client.feign.FeignLoanTestBase;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignFinancialActivityAccountHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsProductHelper;
 import org.apache.fineract.integrationtests.client.feign.helpers.FeignSavingsTransactionHelper;
+import org.apache.fineract.integrationtests.client.feign.modules.ChargeRequestBuilders;
+import org.apache.fineract.integrationtests.client.feign.modules.FeignErrors;
+import org.apache.fineract.integrationtests.client.feign.modules.LoanRequestBuilders;
 import org.apache.fineract.integrationtests.client.feign.modules.SavingsRequestBuilders;
 import org.apache.fineract.integrationtests.common.FineractFeignClientHelper;
 import org.apache.fineract.integrationtests.common.SchedulerJobHelper;
 import org.apache.fineract.portfolio.account.PortfolioAccountType;
 import org.apache.fineract.portfolio.account.domain.AccountTransferType;
+import org.apache.fineract.portfolio.account.domain.StandingInstructionStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -74,7 +84,7 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
     }
 
     @Test
-    public void standingInstructionCreatedAtDisbursementIsListedByLoanAccount() {
+    public void undoDisbursalRequiresDeletingStandingInstruction() {
         runAt("01 March 2023", () -> {
             Long clientId = createClient();
             Long loanId = createDisbursedLoanWithStandingInstruction(clientId);
@@ -88,47 +98,188 @@ public class StandingInstructionLoanAccountTest extends FeignLoanTestBase {
             assertEquals(1, withTransferType.size());
             assertEquals(loanId, withTransferType.get(0).getToAccount().getId());
 
-            List<GetPageItemsStandingInstructionSwagger> withClient = listStandingInstructions(null, clientId, loanId);
-            assertEquals(1, withClient.size());
+            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, loanId);
+
+            assertEquals(1, instructions.size());
+
+            Long instructionId = instructions.get(0).getId();
+
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), instructions.get(0).getStatus().getId());
+            assertUndoDisbursalRejected(loanId);
+
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "update",
+                    new StandingInstructionUpdateRequest().status(StandingInstructionStatus.DISABLED.getValue())));
+
+            assertEquals(StandingInstructionStatus.DISABLED.getValue(),
+                    listStandingInstructions(null, clientId, loanId).get(0).getStatus().getId());
+            assertUndoDisbursalRejected(loanId);
+
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "delete",
+                    new StandingInstructionUpdateRequest()));
+
+            undoDisbursement(loanId);
+
+            GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            assertEquals("loanStatusType.approved", loan.getStatus().getCode());
+            assertTrue(loan.getStatus().getWaitingForDisbursal());
         });
     }
 
+    /**
+     * Three loans share one run of the global standing instruction job: a fully disbursed loan, a loan with a second
+     * tranche, and a loan whose second tranche is undone.
+     */
     @Test
-    public void standingInstructionJobPaysLoanDuesAndHistoryIsListedByLoanAccount() {
-        Long[] ids = new Long[2];
-        runAt("01 March 2023", () -> {
-            ids[0] = createClient();
-            ids[1] = createDisbursedLoanWithStandingInstruction(ids[0]);
+    public void standingInstructionJobPaysLoanDues() {
+        Long[] loanIds = new Long[3];
+        runAt("10 March 2023", () -> {
+            loanIds[0] = createDisbursedLoanWithStandingInstruction(createClient());
+
+            // A second tranche keeps the standing instruction active
+            Long trancheClientId = createClient();
+            loanIds[1] = createDisbursedLoanWithStandingInstruction(trancheClientId, 600);
+
+            disburseLoan(loanIds[1], BigDecimal.valueOf(400), "10 March 2023");
+
+            assertEquals(0, BigDecimal.valueOf(1000).compareTo(getLoanDetails(loanIds[1]).getSummary().getPrincipalDisbursed()));
+            List<GetPageItemsStandingInstructionSwagger> trancheInstructions = listStandingInstructions(null, trancheClientId, loanIds[1]);
+            assertEquals(1, trancheInstructions.size());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), trancheInstructions.get(0).getStatus().getId());
+
+            // Undo of the last disbursal keeps the standing instruction
+            Long undoClientId = createClient();
+            loanIds[2] = createDisbursedLoanWithStandingInstruction(undoClientId, 600);
+            Long instructionId = listStandingInstructions(null, undoClientId, loanIds[2]).get(0).getId();
+            disburseLoan(loanIds[2], BigDecimal.valueOf(400), "10 March 2023");
+
+            undoLastDisbursement(loanIds[2]);
+
+            assertEquals(0, BigDecimal.valueOf(600).compareTo(getLoanDetails(loanIds[2]).getSummary().getPrincipalDisbursed()));
+            List<GetPageItemsStandingInstructionSwagger> undoInstructions = listStandingInstructions(null, undoClientId, loanIds[2]);
+            assertEquals(1, undoInstructions.size());
+            assertEquals(instructionId, undoInstructions.get(0).getId());
+            assertEquals(StandingInstructionStatus.ACTIVE.getValue(), undoInstructions.get(0).getStatus().getId());
         });
-        Long loanId = ids[1];
 
         runAt("31 March 2023", () -> {
             SchedulerJobHelper.executeAndAwaitJob("Execute Standing Instruction");
 
-            GetLoansLoanIdResponse loan = getLoanDetails(loanId);
+            GetLoansLoanIdResponse loan = getLoanDetails(loanIds[0]);
             assertTrue(loan.getStatus().getClosedObligationsMet(), "Loan should be repaid by the standing instruction");
 
             RetrieveAllStandingInstructionHistoryQueryParams queryParams = new RetrieveAllStandingInstructionHistoryQueryParams()
-                    .fromAccountId(loanId).fromAccountType(LOAN_ACCOUNT_TYPE);
+                    .fromAccountId(loanIds[0]).fromAccountType(LOAN_ACCOUNT_TYPE);
             List<GetStandingInstructionHistoryPageItemsResponse> history = List.copyOf(
                     ok(() -> client.standingInstructionsHistory().retrieveAllStandingInstructionHistory(queryParams)).getPageItems());
             assertEquals(1, history.size());
             assertEquals(0, BigDecimal.valueOf(1000).compareTo(BigDecimal.valueOf(history.get(0).getAmount())));
+
+            assertTrue(getLoanDetails(loanIds[1]).getStatus().getClosedObligationsMet(), "The instruction should repay both tranches");
+            assertTrue(getLoanDetails(loanIds[2]).getStatus().getClosedObligationsMet(), "The instruction should repay the first tranche");
         });
     }
 
+    @Test
+    public void secondTrancheLeavesADisabledStandingInstructionDisabled() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long loanId = createDisbursedLoanWithStandingInstruction(clientId, 600);
+            Long instructionId = listStandingInstructions(null, clientId, loanId).get(0).getId();
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "update",
+                    new StandingInstructionUpdateRequest().status(StandingInstructionStatus.DISABLED.getValue())));
+
+            disburseLoan(loanId, BigDecimal.valueOf(400), "10 March 2023");
+
+            List<GetPageItemsStandingInstructionSwagger> instructions = listStandingInstructions(null, clientId, loanId);
+            assertEquals(1, instructions.size());
+            assertEquals(StandingInstructionStatus.DISABLED.getValue(), instructions.get(0).getStatus().getId());
+        });
+    }
+
+    @Test
+    public void secondTrancheAfterDeletingTheStandingInstructionCreatesANewOne() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long loanId = createDisbursedLoanWithStandingInstruction(clientId, 600);
+            Long instructionId = listStandingInstructions(null, clientId, loanId).get(0).getId();
+            ok(() -> client.standingInstructions().updateStandingInstruction(instructionId, "delete",
+                    new StandingInstructionUpdateRequest()));
+
+            disburseLoan(loanId, BigDecimal.valueOf(400), "10 March 2023");
+
+            List<GetPageItemsStandingInstructionSwagger> active = listStandingInstructions(null, clientId, loanId).stream()
+                    .filter(instruction -> StandingInstructionStatus.ACTIVE.getValue().equals(instruction.getStatus().getId())).toList();
+            assertEquals(1, active.size());
+        });
+    }
+
+    @Test
+    public void trancheFeeIsTakenFromLinkedSavingsOnlyWhenItsTrancheIsDisbursed() {
+        runAt("10 March 2023", () -> {
+            Long clientId = createClient();
+            Long savingsId = createFundedSavingsAccount(clientId);
+            Long loanProductId = createLoanProduct(
+                    createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct().disallowExpectedDisbursements(false)
+                            .allowApprovedDisbursedAmountsOverApplied(false).overAppliedCalculationType(null).overAppliedNumber(null));
+            mapLiabilityTransferFinancialActivity(loanProductId);
+            Long chargeId = chargesHelper.createCharge(ChargeRequestBuilders.loanTrancheDisbursementAccountTransferFee(10)).getResourceId();
+            Long loanId = applyForLoan(applyLoanRequest(clientId, loanProductId, "01 March 2023", 1000.0, 1).linkAccountId(savingsId)
+                    .disbursementData(List.of(LoanRequestBuilders.applyTrancheDetail("01 March 2023", 600),
+                            LoanRequestBuilders.applyTrancheDetail("10 March 2023", 400)))
+                    .charges(List.of(new PostLoansRequestChargeData().chargeId(chargeId).amount(BigDecimal.TEN))));
+            approveLoan(loanId, approveLoanRequest(1000.0, "01 March 2023"));
+
+            disburseLoan(loanId, BigDecimal.valueOf(600), "01 March 2023");
+
+            assertSavingsBalance(savingsId, "4990");
+
+            disburseLoan(loanId, BigDecimal.valueOf(400), "10 March 2023");
+
+            assertSavingsBalance(savingsId, "4980");
+
+            // Paid tranche fees are missing from the loan summary, so the after-test cleanup cannot close this loan
+            undoDisbursement(loanId);
+        });
+    }
+
+    private void assertSavingsBalance(Long savingsId, String expected) {
+        BigDecimal balance = savingsHelper.getSavingsDetails(savingsId).getSummary().getAccountBalance();
+        assertEquals(0, new BigDecimal(expected).compareTo(balance), "Savings balance was " + balance);
+    }
+
+    private void assertUndoDisbursalRejected(Long loanId) {
+        CallFailedRuntimeException failure = fail(
+                () -> client.loans().handleCommandsLoan(loanId, new PostLoansLoanIdRequest(), Map.of("command", "undoDisbursal")));
+        assertEquals(403, failure.getStatus());
+        assertErrorGlobalisationCode(failure, "error.msg.loan.undo.disbursal.standing.instruction.exists");
+        assertEquals(
+                "Undo disbursal is not allowed for loan " + loanId
+                        + " because it has active or disabled standing instructions. Delete them and try again.",
+                FeignErrors.firstError(failure).defaultUserMessage());
+        assertEquals(Boolean.TRUE, getLoanDetails(loanId).getStatus().getActive());
+    }
+
     private Long createDisbursedLoanWithStandingInstruction(Long clientId) {
-        Long savingsProductId = savingsProductHelper.createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct()).getResourceId();
-        Long savingsId = savingsHelper.createApproveActivateSavings(clientId, savingsProductId, "01 March 2023");
-        savingsTransactionHelper.deposit(savingsId, "5000", "01 March 2023");
+        return createDisbursedLoanWithStandingInstruction(clientId, 1000);
+    }
+
+    private Long createDisbursedLoanWithStandingInstruction(Long clientId, int disbursedAmount) {
+        Long savingsId = createFundedSavingsAccount(clientId);
 
         Long loanProductId = createLoanProduct(createOnePeriod30DaysLongNoInterestPeriodicAccrualProduct());
         mapLiabilityTransferFinancialActivity(loanProductId);
         Long loanId = applyForLoan(applyLoanRequest(clientId, loanProductId, "01 March 2023", 1000.0, 1)
                 .createStandingInstructionAtDisbursement(true).linkAccountId(savingsId));
         approveLoan(loanId, approveLoanRequest(1000.0, "01 March 2023"));
-        disburseLoan(loanId, BigDecimal.valueOf(1000), "01 March 2023");
+        disburseLoan(loanId, BigDecimal.valueOf(disbursedAmount), "01 March 2023");
         return loanId;
+    }
+
+    private Long createFundedSavingsAccount(Long clientId) {
+        Long savingsProductId = savingsProductHelper.createSavingsProduct(SavingsRequestBuilders.defaultSavingsProduct()).getResourceId();
+        Long savingsId = savingsHelper.createApproveActivateSavings(clientId, savingsProductId, "01 March 2023");
+        savingsTransactionHelper.deposit(savingsId, "5000", "01 March 2023");
+        return savingsId;
     }
 
     private void mapLiabilityTransferFinancialActivity(Long loanProductId) {

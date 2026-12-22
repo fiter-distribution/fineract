@@ -18,9 +18,10 @@
  */
 package org.apache.fineract.infrastructure.jobs.service;
 
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +41,7 @@ import org.apache.fineract.infrastructure.jobs.exception.JobNotFoundException;
 import org.apache.fineract.infrastructure.jobs.exception.OperationNotAllowedException;
 import org.apache.fineract.infrastructure.security.service.SqlValidator;
 import org.apache.fineract.infrastructure.security.utils.ColumnValidator;
+import org.apache.fineract.query.QJob;
 import org.jspecify.annotations.NonNull;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -60,6 +62,7 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
     private final SchedulerDetailRepository schedulerDetailRepository;
     private final PaginationHelper paginationHelper;
     private final SqlValidator sqlValidator;
+    private final SQLQueryFactory queryFactory;
 
     @Override
     public ScheduledJobDetail findByJobId(final Long jobId) {
@@ -171,8 +174,9 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
 
     @Override
     public boolean isUpdatesAllowed() {
-        final String sql = "select job.display_name from job job where job.currently_running=true and job.updates_allowed=false";
-        final List<String> names = this.jdbcTemplate.queryForList(sql, String.class);
+        final QJob job = new QJob("job");
+        final List<String> names = this.queryFactory.select(job.displayName).from(job)
+                .where(job.currentlyRunning.isTrue(), job.updatesAllowed.isFalse()).fetch();
         if (names.size() > 0) {
             final String listVals = names.toString();
             final String jobNames = listVals.substring(listVals.indexOf("[") + 1, listVals.indexOf("]"));
@@ -208,8 +212,8 @@ public class SchedulerJobRunnerReadServiceImpl implements SchedulerJobRunnerRead
         public JobDetailHistoryData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
             final Long id = rs.getLong("id");
             final Long version = rs.getLong("version");
-            final Date jobRunStartTime = rs.getTimestamp("runStartTime");
-            final Date jobRunEndTime = rs.getTimestamp("runEndTime");
+            final Instant jobRunStartTime = rs.getTimestamp("runStartTime") != null ? rs.getTimestamp("runStartTime").toInstant() : null;
+            final Instant jobRunEndTime = rs.getTimestamp("runEndTime") != null ? rs.getTimestamp("runEndTime").toInstant() : null;
             final String status = rs.getString("status");
             final String jobRunErrorMessage = rs.getString("jobRunErrorMessage");
             final String triggerType = rs.getString("triggerType");

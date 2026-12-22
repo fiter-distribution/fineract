@@ -55,7 +55,7 @@ import org.apache.fineract.integrationtests.common.accounting.Account;
 import org.apache.fineract.integrationtests.common.loans.LoanTestLifecycleExtension;
 import org.apache.fineract.portfolio.loanaccount.loanschedule.domain.LoanScheduleType;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -87,8 +87,8 @@ public class LoanPostChargeOffScenariosTest extends FeignLoanTestBase {
 
     private final FeignDelinquencyHelper delinquencyHelper = new FeignDelinquencyHelper(FineractFeignClientHelper.getFineractFeignClient());
 
-    @BeforeEach
-    public void setup() {
+    @BeforeAll
+    public void createGlAccounts() {
         this.loansReceivable = accountHelper.createAssetAccount("loansReceivable");
         this.interestFeeReceivable = accountHelper.createAssetAccount("interestFeeReceivable");
         this.suspenseAccount = accountHelper.createAssetAccount("suspenseAccount");
@@ -1075,7 +1075,7 @@ public class LoanPostChargeOffScenariosTest extends FeignLoanTestBase {
     private Long createLoanProductWithPeriodicAccrualAccounting() {
 
         String name = Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6);
-        String shortName = Utils.uniqueRandomStringGenerator("", 4);
+        String shortName = Utils.uniqueRandomStringGenerator("", 8);
 
         List<Integer> principalVariationsForBorrowerCycle = new ArrayList<>();
         List<Integer> numberOfRepaymentVariationsForBorrowerCycle = new ArrayList<>();
@@ -1124,9 +1124,9 @@ public class LoanPostChargeOffScenariosTest extends FeignLoanTestBase {
                 .numberOfRepayments(1)//
                 .maxNumberOfRepayments(30)//
                 .isLinkedToFloatingInterestRates(false)//
-                .minInterestRatePerPeriod((double) 0)//
-                .interestRatePerPeriod((double) 0)//
-                .maxInterestRatePerPeriod((double) 0)//
+                .minInterestRatePerPeriod(0.0)//
+                .interestRatePerPeriod(0.0)//
+                .maxInterestRatePerPeriod(0.0)//
                 .interestRateFrequencyType(2)//
                 .repaymentEvery(30)//
                 .repaymentFrequencyType(0L)//

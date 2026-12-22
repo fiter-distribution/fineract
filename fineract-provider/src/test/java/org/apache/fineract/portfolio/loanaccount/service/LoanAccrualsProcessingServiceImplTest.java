@@ -135,6 +135,8 @@ public class LoanAccrualsProcessingServiceImplTest {
     @Mock
     private LoanRepositoryWrapper loanRepositoryWrapper;
 
+    private LoanPeriodicAccrualServiceImpl loanPeriodicAccrualService;
+
     @BeforeEach
     void setUp() {
         when(loan.isClosed()).thenReturn(false);
@@ -147,6 +149,21 @@ public class LoanAccrualsProcessingServiceImplTest {
                 org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType.BUSINESS_DATE, today,
                 org.apache.fineract.infrastructure.businessdate.domain.BusinessDateType.COB_DATE, today)));
         MoneyHelper.initializeTenantRoundingMode("test", 6);
+
+        LoanAccrualTransactionService loanAccrualTransactionService = new LoanAccrualTransactionServiceImpl(externalIdFactory,
+                businessEventNotifierService, configurationDomainService, loanTransactionRepository, loanChargePaidByRepository,
+                journalEntryPoster);
+        loanPeriodicAccrualService = new LoanPeriodicAccrualServiceImpl(externalIdFactory, businessEventNotifierService,
+                configurationDomainService, loanRepositoryWrapper, loanTransactionRepository, loanScheduleFactory, null, null,
+                loanChargeService, loanBalanceService, journalEntryPoster, loanAccrualTransactionService);
+        ReflectionTestUtils.setField(accrualsProcessingService, "loanAccrualTransactionService", loanAccrualTransactionService);
+        ReflectionTestUtils.setField(accrualsProcessingService, "loanPeriodicAccrualService", loanPeriodicAccrualService);
+        ReflectionTestUtils.setField(accrualsProcessingService, "loanAccrualReprocessingService",
+                new LoanAccrualReprocessingServiceImpl(businessEventNotifierService, configurationDomainService, loanTransactionRepository,
+                        loanChargeService, journalEntryPoster, loanAccrualTransactionService));
+        ReflectionTestUtils.setField(accrualsProcessingService, "loanIncomePostingService",
+                new LoanIncomePostingServiceImpl(businessEventNotifierService, configurationDomainService, loanRepositoryWrapper,
+                        loanTransactionRepository, loanBalanceService, journalEntryPoster, loanAccrualTransactionService));
     }
 
     @AfterEach
@@ -195,7 +212,7 @@ public class LoanAccrualsProcessingServiceImplTest {
         when(installment.getLoanTransactionToRepaymentScheduleMappings()).thenReturn(Set.of(nullTransactionMapping, interestWaiverMapping));
 
         // When
-        BigDecimal result = ReflectionTestUtils.invokeMethod(accrualsProcessingService, "calcInterestTransactionWaivedAmount", installment,
+        BigDecimal result = ReflectionTestUtils.invokeMethod(loanPeriodicAccrualService, "calcInterestTransactionWaivedAmount", installment,
                 tillDate);
 
         // Then
@@ -218,7 +235,7 @@ public class LoanAccrualsProcessingServiceImplTest {
         when(chargeWaiverTransaction.getTransactionDate()).thenReturn(tillDate);
 
         // When
-        BigDecimal result = ReflectionTestUtils.invokeMethod(accrualsProcessingService, "calcChargeWaivedAmount",
+        BigDecimal result = ReflectionTestUtils.invokeMethod(loanPeriodicAccrualService, "calcChargeWaivedAmount",
                 List.of(nullTransactionPaidBy, chargeWaiverPaidBy), tillDate);
 
         // Then
@@ -616,6 +633,41 @@ public class LoanAccrualsProcessingServiceImplTest {
         assertThat(second.getFeeAccrued(currency).getAmount()).isEqualByComparingTo(expectedFeeAccrued);
     }
 
+    @Test
+    @DisplayName("COB accrues a plain down payment fee but leaves an amortized one to the deferred charge amortization")
+    void addPeriodicAccruals_ShouldSkipAmortizedDownPaymentFee() {
+        MonetaryCurrency currency = new MonetaryCurrency("USD", 2, null);
+        LocalDate disbursementDate = LocalDate.of(2024, 1, 1);
+        LoanRepaymentScheduleInstallment downPayment = new LoanRepaymentScheduleInstallment(loan, 1, disbursementDate, disbursementDate,
+                BigDecimal.valueOf(250), BigDecimal.ZERO, BigDecimal.valueOf(17), BigDecimal.ZERO, false, null, null);
+        downPayment.setDownPayment(true);
+        LoanRepaymentScheduleInstallment regular = new LoanRepaymentScheduleInstallment(loan, 2, disbursementDate,
+                LocalDate.of(2024, 1, 31), BigDecimal.valueOf(750), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false, null, null);
+        givenInterestBearingRealTimeProgressiveLoan(currency, List.of(downPayment, regular));
+        when(configurationDomainService.isPlChargeAccrualRealTime()).thenReturn(false);
+        when(loan.isInterestBearing()).thenReturn(false);
+        LoanCharge amortizedFee = downPaymentFee(1L, disbursementDate, BigDecimal.TEN, currency);
+        when(amortizedFee.isAmortized()).thenReturn(true);
+        LoanCharge plainFee = downPaymentFee(2L, disbursementDate, BigDecimal.valueOf(7), currency);
+        when(loan.getLoanCharges()).thenReturn(Set.of(amortizedFee, plainFee));
+        when(loan.getLoanCharges(any())).thenReturn(List.of());
+        when(loanChargeService.fetchLoanChargesById(loan, 2L)).thenReturn(plainFee);
+
+        accrualsProcessingService.addPeriodicAccruals(LocalDate.of(2024, 1, 2), loan);
+
+        ArgumentCaptor<LoanTransaction> accrual = ArgumentCaptor.forClass(LoanTransaction.class);
+        verify(loanTransactionRepository).save(accrual.capture());
+        assertThat(accrual.getValue().getFeeChargesPortion()).isEqualByComparingTo("7");
+        assertThat(downPayment.getFeeAccrued(currency).getAmount()).isEqualByComparingTo("7");
+    }
+
+    private LoanCharge downPaymentFee(final Long id, final LocalDate dueDate, final BigDecimal amount, final MonetaryCurrency currency) {
+        LoanCharge fee = realTimeAccruedCharge(id, false, dueDate, dueDate, amount, currency);
+        when(fee.isDueAtDownPayment()).thenReturn(true);
+        when(loanTransactionRepository.findChargeAccrualAmount(fee)).thenReturn(BigDecimal.ZERO);
+        return fee;
+    }
+
     private void givenRealTimeProgressiveLoanWithAccruals(final List<LoanRepaymentScheduleInstallment> installments,
             final LoanTransaction... accruals) {
         when(configurationDomainService.isPlChargeAccrualRealTime()).thenReturn(true);
@@ -660,7 +712,7 @@ public class LoanAccrualsProcessingServiceImplTest {
         when(loan.fetchRepaymentScheduleInstallment(any())).thenAnswer(invocation -> installments.stream()
                 .filter(installment -> installment.getInstallmentNumber().equals(invocation.getArgument(0))).findFirst().orElse(null));
         when(loanTransactionRepository.findTotalInterestAccruedAmount(loan)).thenReturn(BigDecimal.ZERO);
-        when(loanTransactionRepository.findTotalUnrecognizedIncomeFromInterestWaiverByLoanAndDate(any(), any())).thenReturn(BigDecimal.ZERO);
+        when(loanTransactionRepository.findNonReversedInterestWaiversByLoan(any())).thenReturn(List.of());
         when(loanTransactionRepository.findChargeUnrecognizedWaivedAmount(any(), any())).thenReturn(BigDecimal.ZERO);
         when(loanTransactionRepository.save(any(LoanTransaction.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(loanTransactionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));

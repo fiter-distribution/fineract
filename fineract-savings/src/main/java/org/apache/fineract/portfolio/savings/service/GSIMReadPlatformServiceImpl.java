@@ -49,13 +49,13 @@ import org.springframework.jdbc.core.RowMapper;
 @RequiredArgsConstructor
 public class GSIMReadPlatformServiceImpl implements GSIMReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final PlatformSecurityContext context;
-    private final ColumnValidator columnValidator;
+    protected final JdbcTemplate jdbcTemplate;
+    protected final PlatformSecurityContext context;
+    protected final ColumnValidator columnValidator;
 
     private static final class GSIMFieldsMapper implements RowMapper<GroupSavingsIndividualMonitoringAccountData> {
 
-        public String schema() {
+        private String schema() {
             return "gsim.id as gsimId,sv.group_id as groupId,sv.client_id as clientId,gsim.account_number as accountNumber, sv.id as childAccountId,sv.account_no as childAccountNumber,sv.account_balance_derived as childBalance,gsim.parent_deposit as parentBalance,gsim.child_accounts_count as childAccountsCount,"
                     + "gsim.savings_status_id as savingsStatus from gsim_accounts gsim,m_savings_account sv where gsim.id=sv.gsim_id";
         }
@@ -84,7 +84,7 @@ public class GSIMReadPlatformServiceImpl implements GSIMReadPlatformService {
 
     private static final class GSIMMapper implements RowMapper<GroupSavingsIndividualMonitoringAccountData> {
 
-        public String schema() {
+        private String schema() {
             return "gsim.id as gsimId,gsim.group_id as groupId,gsim.account_number as accountNumber,gsim.parent_deposit as parentDeposit,gsim.child_accounts_count as childAccountsCount,"
                     + "gsim.savings_status_id as savingsStatus from gsim_accounts gsim";
         }
@@ -293,7 +293,7 @@ public class GSIMReadPlatformServiceImpl implements GSIMReadPlatformService {
             accountsSummary.append("left join m_appuser rbu on rbu.id = sa.rejectedon_userid ");
             accountsSummary.append("left join m_appuser wbu on wbu.id = sa.withdrawnon_userid ");
             accountsSummary.append("left join m_appuser abu on abu.id = sa.approvedon_userid ");
-            accountsSummary.append("left join m_appuser avbu on rbu.id = sa.activatedon_userid ");
+            accountsSummary.append("left join m_appuser avbu on avbu.id = sa.activatedon_userid ");
             accountsSummary.append("left join m_appuser cbu on cbu.id = sa.closedon_userid ");
             accountsSummary.append("left join gsim_accounts gsim on gsim.id=sa.gsim_id ");
             accountsSummary.append("left join m_client clnt on clnt.id=sa.client_id ");
@@ -301,7 +301,7 @@ public class GSIMReadPlatformServiceImpl implements GSIMReadPlatformService {
             this.schemaSql = accountsSummary.toString();
         }
 
-        public String schema() {
+        private String schema() {
             return this.schemaSql;
         }
 

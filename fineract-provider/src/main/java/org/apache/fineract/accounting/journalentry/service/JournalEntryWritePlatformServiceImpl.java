@@ -250,7 +250,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
         int validCreditsNo = 0;
         int validDebitsNo = 0;
 
-        if (credits != null && credits.length > 0) {
+        if (accountingRule.getAccountToCredit() == null && credits != null && credits.length > 0) {
             allowedCreditGLAccounts = this.glAccountReadPlatformService.retrieveAccountsByTagId(accountingRule.getId(),
                     JournalEntryType.CREDIT.getValue());
             for (final GLAccountDataForLookup accountDataForLookup : allowedCreditGLAccounts) {
@@ -265,7 +265,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
             }
         }
 
-        if (debits != null && debits.length > 0) {
+        if (accountingRule.getAccountToDebit() == null && debits != null && debits.length > 0) {
             allowedDebitGLAccounts = this.glAccountReadPlatformService.retrieveAccountsByTagId(accountingRule.getId(),
                     JournalEntryType.DEBIT.getValue());
             for (final GLAccountDataForLookup accountDataForLookup : allowedDebitGLAccounts) {
@@ -355,7 +355,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
         }
         for (final JournalEntry journalEntry : journalEntries) {
             final JournalEntry reversalJournalEntry = JournalEntry.createNew(journalEntry.getOffice(), journalEntry.getPaymentDetail(),
-                    journalEntry.getGlAccount(), journalEntry.getCurrencyCode(), transactionId, Boolean.FALSE, transactionDate,
+                    journalEntry.getGlAccount(), journalEntry.getCurrencyCode(), transactionId, false, transactionDate,
                     journalEntry.isDebitEntry() ? JournalEntryType.CREDIT : JournalEntryType.DEBIT, journalEntry.getAmount(),
                     journalEntry.getDescription(), journalEntry.getEntityType(), journalEntry.getEntityId(),
                     journalEntry.getReferenceNumber(), journalEntry.getLoanTransactionId(), journalEntry.getSavingsTransactionId(),
@@ -458,6 +458,9 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
             final AccountingProcessorForSavings accountingProcessorForSavings = this.accountingProcessorForSavingsFactory
                     .determineProcessor(savingsDTO);
             accountingProcessorForSavings.createJournalEntriesForSavings(savingsDTO);
+            // the processors persist savings entries without flushing each one; flush them together, so they are in
+            // the database when this returns, as they were when every entry was flushed on its own
+            this.glJournalEntryRepository.flush();
         }
     }
 
@@ -479,7 +482,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
     }
 
     @Override
-    public void revertShareAccountJournalEntries(final ArrayList<Long> transactionIds, final LocalDate transactionDate) {
+    public void revertShareAccountJournalEntries(final List<Long> transactionIds, final LocalDate transactionDate) {
         for (Long shareTransactionId : transactionIds) {
             String transactionId = AccountingProcessorHelper.SHARE_TRANSACTION_IDENTIFIER + shareTransactionId;
             List<JournalEntry> journalEntries = this.glJournalEntryRepository.findJournalEntries(transactionId,
@@ -495,18 +498,18 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
                         + journalEntry.getTransactionId();
                 if (journalEntry.isDebitEntry()) {
                     reversalJournalEntry = JournalEntry.createNew(journalEntry.getOffice(), journalEntry.getPaymentDetail(),
-                            journalEntry.getGlAccount(), journalEntry.getCurrencyCode(), reversalTransactionId, Boolean.FALSE,
-                            transactionDate, JournalEntryType.CREDIT, journalEntry.getAmount(), reversalComment,
-                            journalEntry.getEntityType(), journalEntry.getEntityId(), journalEntry.getReferenceNumber(),
-                            journalEntry.getLoanTransactionId(), journalEntry.getSavingsTransactionId(),
-                            journalEntry.getClientTransactionId(), journalEntry.getShareTransactionId());
+                            journalEntry.getGlAccount(), journalEntry.getCurrencyCode(), reversalTransactionId, false, transactionDate,
+                            JournalEntryType.CREDIT, journalEntry.getAmount(), reversalComment, journalEntry.getEntityType(),
+                            journalEntry.getEntityId(), journalEntry.getReferenceNumber(), journalEntry.getLoanTransactionId(),
+                            journalEntry.getSavingsTransactionId(), journalEntry.getClientTransactionId(),
+                            journalEntry.getShareTransactionId());
                 } else {
                     reversalJournalEntry = JournalEntry.createNew(journalEntry.getOffice(), journalEntry.getPaymentDetail(),
-                            journalEntry.getGlAccount(), journalEntry.getCurrencyCode(), reversalTransactionId, Boolean.FALSE,
-                            transactionDate, JournalEntryType.DEBIT, journalEntry.getAmount(), reversalComment,
-                            journalEntry.getEntityType(), journalEntry.getEntityId(), journalEntry.getReferenceNumber(),
-                            journalEntry.getLoanTransactionId(), journalEntry.getSavingsTransactionId(),
-                            journalEntry.getClientTransactionId(), journalEntry.getShareTransactionId());
+                            journalEntry.getGlAccount(), journalEntry.getCurrencyCode(), reversalTransactionId, false, transactionDate,
+                            JournalEntryType.DEBIT, journalEntry.getAmount(), reversalComment, journalEntry.getEntityType(),
+                            journalEntry.getEntityId(), journalEntry.getReferenceNumber(), journalEntry.getLoanTransactionId(),
+                            journalEntry.getSavingsTransactionId(), journalEntry.getClientTransactionId(),
+                            journalEntry.getShareTransactionId());
                 }
                 // save the reversal entry
                 helper.persistJournalEntry(reversalJournalEntry);
@@ -581,9 +584,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
      */
     private String generateTransactionId(final Long officeId) {
         final AppUser user = this.context.authenticatedUser();
-        final Long time = System.currentTimeMillis();
-        final String uniqueVal = String.valueOf(time) + user.getId() + officeId;
-        return Long.toHexString(Long.parseLong(uniqueVal));
+        return JournalEntryTransactionIdGenerator.generate(user.getId(), officeId);
     }
 
     private PlatformDataIntegrityException handleJournalEntryDataIntegrityIssues(final Throwable realCause,
@@ -598,7 +599,7 @@ public class JournalEntryWritePlatformServiceImpl implements JournalEntryWritePl
     public CommandProcessingResult defineOpeningBalance(final JsonCommand command) {
         try {
             final JournalEntryCommand journalEntryCommand = this.fromApiJsonDeserializer.commandFromApiJson(command.json());
-            journalEntryCommand.validateForCreate();
+            journalEntryCommand.validateForOpeningBalance();
 
             final FinancialActivityAccount financialActivityAccountId = this.financialActivityAccountRepositoryWrapper
                     .findByFinancialActivityTypeWithNotFoundDetection(300);

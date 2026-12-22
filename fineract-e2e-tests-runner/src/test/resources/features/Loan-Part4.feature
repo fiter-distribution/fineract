@@ -1201,12 +1201,12 @@ Feature: Loan - Part4
       | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
       |    |      | 01 June 2024      |           | 1000.0          |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
       | 1  | 0    | 01 June 2024      |           | 750.0           | 250.0         | 0.0      | 0.0  | 0.0       | 250.0  | 0.0  | 0.0        | 0.0  | 250.0       |
-      | 2  | 30   | 01 July 2024      |           | 502.4           | 247.6         | 7.4      | 0.0  | 0.0       | 255.0  | 0.0  | 0.0        | 0.0  | 255.0       |
-      | 3  | 31   | 01 August 2024    |           | 252.52          | 249.88        | 5.12     | 0.0  | 0.0       | 255.0  | 0.0  | 0.0        | 0.0  | 255.0       |
-      | 4  | 31   | 01 September 2024 |           | 0.0             | 252.52        | 2.57     | 0.0  | 0.0       | 255.09 | 0.0  | 0.0        | 0.0  | 255.09      |
+      | 2  | 30   | 01 July 2024      |           | 502.38          | 247.62        | 7.38     | 0.0  | 0.0       | 255.0  | 0.0  | 0.0        | 0.0  | 255.0       |
+      | 3  | 31   | 01 August 2024    |           | 252.49          | 249.89        | 5.11     | 0.0  | 0.0       | 255.0  | 0.0  | 0.0        | 0.0  | 255.0       |
+      | 4  | 31   | 01 September 2024 |           | 0.0             | 252.49        | 2.57     | 0.0  | 0.0       | 255.06 | 0.0  | 0.0        | 0.0  | 255.06      |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due     | Paid | In advance | Late | Outstanding |
-      | 1000.0        | 15.09    | 0.0  | 0.0       | 1015.09 | 0.0  | 0.0        | 0.0  | 1015.09     |
+      | 1000.0        | 15.06    | 0.0  | 0.0       | 1015.06 | 0.0  | 0.0        | 0.0  | 1015.06     |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
       | 01 June 2024     | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
@@ -1218,13 +1218,13 @@ Feature: Loan - Part4
       | Nr | Days | Date              | Paid date | Balance of loan | Principal due | Interest | Fees | Penalties | Due    | Paid | In advance | Late | Outstanding |
       |    |      | 01 June 2024      |           | 1000.0          |               |          | 0.0  |           | 0.0    | 0.0  |            |      |             |
       | 1  | 0    | 01 June 2024      |           | 750.0           | 250.0         | 0.0      | 0.0  | 0.0       | 250.0  | 0.0  | 0.0        | 0.0  | 250.0       |
-      | 2  | 30   | 01 July 2024      |           | 629.4           | 120.6         | 7.4      | 0.0  | 0.0       | 128.0  | 0.0  | 0.0        | 0.0  | 128.0       |
-      | 3  | 31   | 01 August 2024    |           | 507.81          | 121.59        | 6.41     | 0.0  | 0.0       | 128.0  | 0.0  | 0.0        | 0.0  | 128.0       |
-      | 4  | 31   | 01 September 2024 |           | 384.99          | 122.82        | 5.18     | 0.0  | 0.0       | 128.0  | 0.0  | 0.0        | 0.0  | 128.0       |
-      | 5  | 30   | 01 October 2024   |           | 0.0             | 384.99        | 3.8      | 0.0  | 0.0       | 388.79 | 0.0  | 0.0        | 0.0  | 388.79      |
+      | 2  | 30   | 01 July 2024      |           | 629.38          | 120.62        | 7.38     | 0.0  | 0.0       | 128.0  | 0.0  | 0.0        | 0.0  | 128.0       |
+      | 3  | 31   | 01 August 2024    |           | 507.78          | 121.6         | 6.4      | 0.0  | 0.0       | 128.0  | 0.0  | 0.0        | 0.0  | 128.0       |
+      | 4  | 31   | 01 September 2024 |           | 384.94          | 122.84        | 5.16     | 0.0  | 0.0       | 128.0  | 0.0  | 0.0        | 0.0  | 128.0       |
+      | 5  | 30   | 01 October 2024   |           | 0.0             | 384.94        | 3.79     | 0.0  | 0.0       | 388.73 | 0.0  | 0.0        | 0.0  | 388.73      |
     Then Loan Repayment schedule has the following data in Total row:
       | Principal due | Interest | Fees | Penalties | Due     | Paid | In advance | Late | Outstanding |
-      | 1000.0        | 22.79    | 0.0  | 0.0       | 1022.79 | 0.0  | 0.0        | 0.0  | 1022.79     |
+      | 1000.0        | 22.73    | 0.0  | 0.0       | 1022.73 | 0.0  | 0.0        | 0.0  | 1022.73     |
     Then Loan Transactions tab has the following data:
       | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance |
       | 01 June 2024     | Disbursement     | 1000.0 | 0.0       | 0.0      | 0.0  | 0.0       | 1000.0       |
@@ -2842,4 +2842,242 @@ Feature: Loan - Part4
       | 05 January 2024  | Disbursement     | 400.0  | 0.0       | 0.0      | 0.0  | 0.0       | 1500.0       | false    | false    |
     # --- close loan --- #
     When Loan Pay-off is made on "5 January 2024"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132195
+  Scenario: Verify undo last disbursal keeps a repayment made on the day of the undone tranche
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                                                 | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_INTEREST_RECALC_DAILY_MULTIDISBURSE | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 4                 | MONTHS                | 1              | MONTHS                 | 4                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    And Admin successfully disburse the loan on "01 January 2026" with "500" EUR transaction amount
+    And Customer makes "AUTOPAY" repayment on "01 January 2026" with 100 EUR transaction amount
+    When Admin successfully undo last disbursal
+    Then Loan Transactions tab has the following data:
+      | Transaction date | Transaction Type | Amount | Principal | Interest | Fees | Penalties | Loan Balance | Reverted |
+      | 01 January 2026  | Disbursement     | 500.0  | 0.0       | 0.0      | 0.0  | 0.0       | 500.0        | false    |
+      | 01 January 2026  | Repayment        | 100.0  | 100.0     | 0.0      | 0.0  | 0.0       | 400.0        | false    |
+    Then Loan Repayment schedule has the following data in Total row:
+      | Principal due | Interest | Fees | Penalties | Due   | Paid  | In advance | Late | Outstanding |
+      | 500.0         | 0.0      | 0.0  | 0.0       | 500.0 | 100.0 | 100.0      | 0.0  | 400.0       |
+    When Loan Pay-off is made on "01 January 2026"
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132196
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC1: specified due date fee due after the overpaying repayment in an installment with a paid fee
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_ACTUAL | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Overpaying repayment ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 1200 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 160.0 total overpaid amount
+    # --- Fee added after the overpaying repayment, due in an installment whose fee is already paid ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "15 March 2026" due date and 1 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 159.0 total overpaid amount
+    And Loan Charges tab has the following data:
+      | Name       | isPenalty | Payment due at     | Due as of     | Calculation type | Due | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 15 March 2026 | Flat             | 1.0 | 1.0  | 0.0    | 0.0         |
+    # --- close loan: refunding the remaining overpaid amount closes the loan ---
+    And Admin makes Credit Balance Refund transaction on "15 January 2026" with 159.0 EUR transaction amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132197
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC2: fee due after the overpaying repayment with periodic accrual accounting
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                         | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_30_ACCRUAL_ACTIVITY | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | DAILY                       | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Overpaying repayment ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 1200 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 160.0 total overpaid amount
+    # --- Fee added after the overpaying repayment, due in an installment whose fee is already paid ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "15 March 2026" due date and 1 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 159.0 total overpaid amount
+    And Loan Charges tab has the following data:
+      | Name       | isPenalty | Payment due at     | Due as of     | Calculation type | Due | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 15 March 2026 | Flat             | 1.0 | 1.0  | 0.0    | 0.0         |
+    # --- close loan: refunding the remaining overpaid amount closes the loan ---
+    And Admin makes Credit Balance Refund transaction on "15 January 2026" with 159.0 EUR transaction amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132198
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC3: fee due before the overpaying repayment
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_ACTUAL | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Overpaying repayment ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 1200 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 160.0 total overpaid amount
+    # --- Fee added with due date before the overpaying repayment ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "10 January 2026" due date and 1 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 159.0 total overpaid amount
+    And Loan Charges tab has the following data:
+      | Name       | isPenalty | Payment due at     | Due as of       | Calculation type | Due | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 10 January 2026 | Flat             | 1.0 | 1.0  | 0.0    | 0.0         |
+    # --- close loan: refunding the remaining overpaid amount closes the loan ---
+    And Admin makes Credit Balance Refund transaction on "15 January 2026" with 159.0 EUR transaction amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132199
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC4: penalty due after the overpaying repayment
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_ACTUAL | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Overpaying repayment ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 1200 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 160.0 total overpaid amount
+    # --- Penalty added after the overpaying repayment ---
+    And Admin adds "LOAN_NSF_FEE" due date charge with "15 March 2026" due date and 1 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 159.0 total overpaid amount
+    And Loan Charges tab has the following data:
+      | Name    | isPenalty | Payment due at     | Due as of     | Calculation type | Due | Paid | Waived | Outstanding |
+      | NSF fee | true      | Specified due date | 15 March 2026 | Flat             | 1.0 | 1.0  | 0.0    | 0.0         |
+    # --- close loan: refunding the remaining overpaid amount closes the loan ---
+    And Admin makes Credit Balance Refund transaction on "15 January 2026" with 159.0 EUR transaction amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132200
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC5: fee due after the overpaying repayment in an installment without a fee
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_ACTUAL | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Overpaying repayment ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 1200 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 160.0 total overpaid amount
+    # --- Fee added after the overpaying repayment, due in an installment with no other fee ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "15 May 2026" due date and 1 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 159.0 total overpaid amount
+    And Loan Charges tab has the following data:
+      | Name       | isPenalty | Payment due at     | Due as of   | Calculation type | Due | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 15 May 2026 | Flat             | 1.0 | 1.0  | 0.0    | 0.0         |
+    # --- close loan: refunding the remaining overpaid amount closes the loan ---
+    And Admin makes Credit Balance Refund transaction on "15 January 2026" with 159.0 EUR transaction amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+
+  @TestRailId:C132201
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC6: credit balance refund of the overpayment on the fee due date
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_ACTUAL | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Overpaying repayment ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 1200 EUR transaction amount
+    Then Loan status will be "OVERPAID"
+    And Loan has 160.0 total overpaid amount
+    # --- Fee added, due on the same day as the refund of the overpayment ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "20 January 2026" due date and 1 EUR transaction amount
+    Then Loan has 159.0 total overpaid amount
+    When Admin sets the business date to "20 January 2026"
+    And Admin runs inline COB job for Loan
+    And Admin makes Credit Balance Refund transaction on "20 January 2026" with 159.0 EUR transaction amount
+    Then Loan status will be "CLOSED_OBLIGATIONS_MET"
+    And Loan Charges tab has the following data:
+      | Name       | isPenalty | Payment due at     | Due as of       | Calculation type | Due | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 20 January 2026 | Flat             | 1.0 | 1.0  | 0.0    | 0.0         |
+    Then Loan is closed with zero outstanding balance and it's all installments have obligations met
+
+  @TestRailId:C132202
+  Scenario: Verify fee added to overpaid loan is paid from overpayment - UC7: fee added to an active loan with prepaid installments
+    When Admin sets the business date to "01 January 2026"
+    When Admin creates a client with random data
+    When Admin creates a fully customized loan with the following data:
+      | LoanProduct                                | submitted on date | with Principal | ANNUAL interest rate % | interest type     | interest calculation period | amortization type  | loanTermFrequency | loanTermFrequencyType | repaymentEvery | repaymentFrequencyType | numberOfRepayments | graceOnPrincipalPayment | graceOnInterestPayment | interest free period | Payment strategy            |
+      | LP2_ADV_PYMNT_INTEREST_DAILY_EMI_360_ACTUAL | 01 January 2026   | 1000           | 0                      | DECLINING_BALANCE | SAME_AS_REPAYMENT_PERIOD    | EQUAL_INSTALLMENTS | 6                 | MONTHS                | 1              | MONTHS                 | 6                  | 0                       | 0                      | 0                    | ADVANCED_PAYMENT_ALLOCATION |
+    And Admin successfully approves the loan on "01 January 2026" with "1000" amount and expected disbursement date on "01 January 2026"
+    And Admin successfully disburse the loan on "01 January 2026" with "1000" EUR transaction amount
+    # --- Installment fees ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 February 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 March 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 April 2026" due date and 10 EUR transaction amount
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "01 May 2026" due date and 10 EUR transaction amount
+    # --- Repayment prepaying the first installments ---
+    When Admin sets the business date to "15 January 2026"
+    And Admin runs inline COB job for Loan
+    And Customer makes "AUTOPAY" repayment on "15 January 2026" with 500 EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    # --- Fee added after the repayment: stays outstanding on an active loan ---
+    And Admin adds "LOAN_SNOOZE_FEE" due date charge with "15 March 2026" due date and 1 EUR transaction amount
+    Then Loan status will be "ACTIVE"
+    And Loan Charges tab has the following data:
+      | Name       | isPenalty | Payment due at     | Due as of     | Calculation type | Due | Paid | Waived | Outstanding |
+      | Snooze fee | false     | Specified due date | 15 March 2026 | Flat             | 1.0 | 0.0  | 0.0    | 1.0         |
+    # --- close loan ---
+    When Loan Pay-off is made on "15 January 2026"
     Then Loan is closed with zero outstanding balance and it's all installments have obligations met

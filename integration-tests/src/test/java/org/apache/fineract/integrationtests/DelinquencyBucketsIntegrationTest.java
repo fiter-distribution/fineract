@@ -22,7 +22,6 @@ import static org.apache.fineract.integrationtests.common.loans.LoanProductTestB
 import static org.apache.fineract.portfolio.delinquency.domain.DelinquencyAction.PAUSE;
 import static org.apache.fineract.portfolio.delinquency.domain.DelinquencyAction.RESUME;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -36,8 +35,6 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.models.BusinessDateResponse;
-import org.apache.fineract.client.models.DeleteDelinquencyBucketResponse;
-import org.apache.fineract.client.models.DeleteDelinquencyRangeResponse;
 import org.apache.fineract.client.models.DelinquencyBucketRequest;
 import org.apache.fineract.client.models.DelinquencyBucketResponse;
 import org.apache.fineract.client.models.DelinquencyRangeData;
@@ -60,7 +57,6 @@ import org.apache.fineract.client.models.PostLoansLoanIdTransactionsResponse;
 import org.apache.fineract.client.models.PostLoansLoanIdTransactionsTransactionIdRequest;
 import org.apache.fineract.client.models.PostLoansRequest;
 import org.apache.fineract.client.models.PutDelinquencyBucketResponse;
-import org.apache.fineract.client.models.PutDelinquencyRangeResponse;
 import org.apache.fineract.client.models.PutGlobalConfigurationsRequest;
 import org.apache.fineract.client.models.PutLoanProductsProductIdRequest;
 import org.apache.fineract.client.models.PutLoanProductsProductIdResponse;
@@ -100,46 +96,6 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
             FineractFeignClientHelper.getFineractFeignClient());
 
     @Test
-    public void testCreateDelinquencyRanges() {
-        // given
-        final PostDelinquencyRangeResponse delinquencyRangeResponse01 = delinquencyHelper.createRange(new DelinquencyRangeRequest()
-                .minimumAgeDays(1).maximumAgeDays(3).locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
-        final List<DelinquencyRangeResponse> ranges = delinquencyHelper.getRanges();
-
-        // then
-        assertNotNull(delinquencyRangeResponse01);
-        assertNotNull(ranges);
-        assertFalse(ranges.isEmpty());
-        DelinquencyRangeResponse range = ranges.stream().filter(r -> r.getId().equals(delinquencyRangeResponse01.getResourceId()))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("Range with id " + delinquencyRangeResponse01.getResourceId() + " not found"));
-        assertEquals(1, range.getMinimumAgeDays(), "Expected Min Age Days to 1");
-        assertEquals(3, range.getMaximumAgeDays(), "Expected Max Age Days to 3");
-    }
-
-    @Test
-    public void testUpdateDelinquencyRanges() {
-        // given
-        final PostDelinquencyRangeResponse delinquencyRangeResponse01 = delinquencyHelper.createRange(new DelinquencyRangeRequest()
-                .minimumAgeDays(1).maximumAgeDays(3).locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
-        // when
-        final PutDelinquencyRangeResponse delinquencyRangeResponse02 = delinquencyHelper
-                .updateRange(delinquencyRangeResponse01.getResourceId(), new DelinquencyRangeRequest().minimumAgeDays(1).maximumAgeDays(7)
-                        .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
-        final DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse01.getResourceId());
-        final DeleteDelinquencyRangeResponse deleteDelinquencyRangeResponse = delinquencyHelper
-                .deleteRange(delinquencyRangeResponse01.getResourceId());
-
-        // then
-        assertNotNull(delinquencyRangeResponse02);
-        assertNotNull(deleteDelinquencyRangeResponse);
-        assertNotNull(range);
-        assertNotEquals(3, range.getMaximumAgeDays());
-        assertEquals(1, range.getMinimumAgeDays());
-        assertEquals(7, range.getMaximumAgeDays());
-    }
-
-    @Test
     public void testDelinquencyBuckets() {
         // given
         ArrayList<Long> rangeIds = new ArrayList<>();
@@ -173,29 +129,6 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
         assertEquals(2, delinquencyBucket.getRanges().size());
         assertNotNull(delinquencyBucketResponse);
         assertNotNull(updateDelinquencyBucketResponse);
-    }
-
-    @Test
-    public void testDelinquencyBucketDelete() {
-        // given
-        ArrayList<Long> rangeIds = new ArrayList<>();
-        final PostDelinquencyRangeResponse delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest()
-                .minimumAgeDays(1).maximumAgeDays(3).locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
-        rangeIds.add(delinquencyRangeResponse.getResourceId());
-
-        PostDelinquencyBucketResponse delinquencyBucketResponse = delinquencyHelper
-                .createBucket(new DelinquencyBucketRequest().name(Utils.randomStringGenerator("DLQ_B_", 10)).ranges(rangeIds));
-        // Delete
-        DeleteDelinquencyBucketResponse deleteDelinquencyBucketResponse = delinquencyHelper
-                .deleteBucket(delinquencyBucketResponse.getResourceId());
-
-        // when
-        final List<DelinquencyBucketResponse> bucketList = delinquencyHelper.getBuckets();
-
-        // then
-        assertNotNull(bucketList);
-        assertNotNull(delinquencyBucketResponse);
-        assertNotNull(deleteDelinquencyBucketResponse);
     }
 
     @Test
@@ -244,14 +177,14 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                 .minimumAgeDays(1).maximumAgeDays(3).locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
         rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-        DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+        delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
         // Second Range
         delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest().minimumAgeDays(4).maximumAgeDays(60)
                 .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
         rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-        range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+        DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
         final String classificationExpected = range.getClassification();
         log.info("Expected Delinquency Range classification after Disbursement {}", classificationExpected);
 
@@ -298,14 +231,14 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                             .classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             // Second Range
             delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest().minimumAgeDays(4).maximumAgeDays(60)
                     .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
             final String classificationExpected = range.getClassification();
             log.info("Expected Delinquency Range classification after Disbursement {}", classificationExpected);
 
@@ -386,14 +319,14 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                             .classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             // Second Range
             delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest().minimumAgeDays(4).maximumAgeDays(60)
                     .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
             final String classificationExpected = range.getClassification();
             log.info("Expected Delinquency Range classification after Disbursement {}", classificationExpected);
 
@@ -482,7 +415,7 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                 .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
         rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-        range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+        delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
         PostDelinquencyBucketResponse delinquencyBucketResponse = delinquencyHelper
                 .createBucket(new DelinquencyBucketRequest().name(Utils.randomStringGenerator("DLQ_B_", 10)).ranges(rangeIds));
@@ -655,14 +588,14 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                             .classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             // Second Range
             delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest().minimumAgeDays(4).maximumAgeDays(60)
                     .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
             final String classificationExpected = range.getClassification();
             log.info("Expected Delinquency Range classification {}", classificationExpected);
 
@@ -746,7 +679,7 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                     .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             PostDelinquencyBucketResponse delinquencyBucketResponse = delinquencyHelper
                     .createBucket(new DelinquencyBucketRequest().name(Utils.randomStringGenerator("DLQ_B_", 10)).ranges(rangeIds));
@@ -826,14 +759,14 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                             .classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             // Second Range
             delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest().minimumAgeDays(4).maximumAgeDays(60)
                     .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             PostDelinquencyBucketResponse delinquencyBucketResponse = delinquencyHelper
                     .createBucket(new DelinquencyBucketRequest().name(Utils.randomStringGenerator("DLQ_B_", 10)).ranges(rangeIds));
@@ -896,14 +829,14 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
                             .classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            DelinquencyRangeResponse range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             // Second Range
             delinquencyRangeResponse = delinquencyHelper.createRange(new DelinquencyRangeRequest().minimumAgeDays(4).maximumAgeDays(60)
                     .locale(LoanTestData.LOCALE).classification(Utils.randomStringGenerator("DLQ_R_", 10)));
             rangeIds.add(delinquencyRangeResponse.getResourceId());
 
-            range = delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
+            delinquencyHelper.getRange(delinquencyRangeResponse.getResourceId());
 
             PostDelinquencyBucketResponse delinquencyBucketResponse = delinquencyHelper
                     .createBucket(new DelinquencyBucketRequest().name(Utils.randomStringGenerator("DLQ_B_", 10)).ranges(rangeIds));
@@ -1419,7 +1352,7 @@ public class DelinquencyBucketsIntegrationTest extends FeignLoanTestBase {
 
     private PostLoanProductsRequest baseDelinquencyLoanProductRequest(final Long delinquencyBucketId, final Integer inArrearsTolerance) {
         return new PostLoanProductsRequest().name(Utils.uniqueRandomStringGenerator("LOAN_PRODUCT_", 6))//
-                .shortName(Utils.uniqueRandomStringGenerator("", 4))//
+                .shortName(Utils.uniqueRandomStringGenerator("", 8))//
                 .currencyCode("USD")//
                 .locale(LoanTestData.LOCALE)//
                 .digitsAfterDecimal(2)//

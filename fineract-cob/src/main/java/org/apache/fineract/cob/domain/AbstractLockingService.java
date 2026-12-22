@@ -18,9 +18,15 @@
  */
 package org.apache.fineract.cob.domain;
 
+import com.querydsl.core.types.Ops;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberPath;
+import com.querydsl.core.types.dsl.StringPath;
+import com.querydsl.sql.RelationalPath;
+import com.querydsl.sql.SQLQueryFactory;
 import java.sql.PreparedStatement;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +36,7 @@ import org.apache.fineract.infrastructure.core.service.DateUtils;
 import org.apache.fineract.infrastructure.core.service.ThreadLocalContextUtil;
 import org.apache.fineract.infrastructure.core.service.database.DatabaseSpecificSQLGenerator;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 public abstract class AbstractLockingService implements LockingService {
@@ -37,12 +44,21 @@ public abstract class AbstractLockingService implements LockingService {
     private final JdbcTemplate jdbcTemplate;
     private final DatabaseSpecificSQLGenerator sqlGenerator;
     private final FineractProperties fineractProperties;
+    private final SQLQueryFactory queryFactory;
+    private final RelationalPath<?> lockTable;
+    private final NumberPath<Long> loanId;
+    private final StringPath lockOwnerPath;
 
-    protected AbstractLockingService(JdbcTemplate jdbcTemplate, DatabaseSpecificSQLGenerator sqlGenerator,
-            FineractProperties fineractProperties) {
+    protected AbstractLockingService(final JdbcTemplate jdbcTemplate, final DatabaseSpecificSQLGenerator sqlGenerator,
+            final FineractProperties fineractProperties, final SQLQueryFactory queryFactory, final RelationalPath<?> lockTable,
+            final NumberPath<Long> loanId, final StringPath lockOwnerPath) {
         this.jdbcTemplate = jdbcTemplate;
         this.sqlGenerator = sqlGenerator;
         this.fineractProperties = fineractProperties;
+        this.queryFactory = queryFactory;
+        this.lockTable = lockTable;
+        this.loanId = loanId;
+        this.lockOwnerPath = lockOwnerPath;
     }
 
     protected abstract String getTableName();
@@ -69,26 +85,31 @@ public abstract class AbstractLockingService implements LockingService {
     }
 
     @Override
-    public List<Long> findLockIdsByLoanIdIn(List<Long> loanIds) {
+    @Transactional(readOnly = true)
+    public List<Long> findLockIdsByLoanIdIn(final List<Long> loanIds) {
         if (loanIds.isEmpty()) {
             return Collections.emptyList();
         }
-        // Uses DatabaseSpecificSQLGenerator.in() to emit ANY(?) on PostgreSQL instead of IN($1,...$N),
-        // so all batch sizes share one query plan instead of one per distinct size.
-        String idColumn = getIdColumnName();
-        final String sql = "SELECT " + idColumn + " FROM " + getTableName() + " WHERE " + sqlGenerator.in(idColumn, loanIds);
-        return jdbcTemplate.queryForList(sql, Long.class, sqlGenerator.inParametersFor(loanIds));
+        return queryFactory.select(loanId).from(lockTable).where(loanIdPredicate(loanIds)).fetch();
     }
 
     @Override
-    public List<Long> findLockIdsByLoanIdInAndLockOwner(List<Long> loanIds, LockOwner lockOwner) {
+    @Transactional(readOnly = true)
+    public List<Long> findLockIdsByLoanIdInAndLockOwner(final List<Long> loanIds, final LockOwner lockOwner) {
         if (loanIds.isEmpty()) {
             return Collections.emptyList();
         }
-        String idColumn = getIdColumnName();
-        final String sql = "SELECT " + idColumn + " FROM " + getTableName() + " WHERE " + sqlGenerator.in(idColumn, loanIds)
-                + " AND lock_owner = ?";
-        return jdbcTemplate.queryForList(sql, Long.class, paramsWithLockOwner(loanIds, lockOwner));
+        return queryFactory.select(loanId).from(lockTable).where(loanIdPredicate(loanIds), lockOwnerPath.eq(lockOwner.name())).fetch();
+    }
+
+    private BooleanExpression loanIdPredicate(final List<Long> loanIds) {
+        // PostgreSQL uses ANY with one array parameter, so the query stays the same for any number of IDs
+        // and can reuse its execution plan. MySQL and MariaDB use IN with a separate parameter for each ID.
+        // The switch keeps this difference. Using loanId.in(loanIds) would use IN for both.
+        return switch (sqlGenerator.getDialect()) {
+            case POSTGRESQL -> Expressions.booleanTemplate("{0} = ANY ({1})", loanId, Expressions.constant(loanIds.toArray(Long[]::new)));
+            case MYSQL -> Expressions.booleanOperation(Ops.IN, loanId, Expressions.constant(loanIds));
+        };
     }
 
     @Override
@@ -104,13 +125,11 @@ public abstract class AbstractLockingService implements LockingService {
     }
 
     @Override
-    public void deleteByLoanIdInAndLockOwner(List<Long> loanIds, LockOwner lockOwner) {
+    public void deleteByLoanIdInAndLockOwner(final List<Long> loanIds, final LockOwner lockOwner) {
         if (loanIds.isEmpty()) {
             return;
         }
-        final String sql = "DELETE FROM " + getTableName() + " WHERE " + sqlGenerator.in(getIdColumnName(), loanIds)
-                + " AND lock_owner = ?";
-        jdbcTemplate.update(sql, paramsWithLockOwner(loanIds, lockOwner));
+        queryFactory.delete(lockTable).where(loanIdPredicate(loanIds), lockOwnerPath.eq(lockOwner.name())).execute();
     }
 
     @Override
@@ -120,13 +139,6 @@ public abstract class AbstractLockingService implements LockingService {
         if (updated == 0) {
             log.warn("No lock found to update error for loan id: {} with owner: {}", loanId, lockOwner);
         }
-    }
-
-    private Object[] paramsWithLockOwner(final List<Long> loanIds, final LockOwner lockOwner) {
-        final List<Object> params = new ArrayList<>();
-        Collections.addAll(params, sqlGenerator.inParametersFor(loanIds));
-        params.add(lockOwner.name());
-        return params.toArray();
     }
 
     private int getInClauseParameterSizeLimit() {

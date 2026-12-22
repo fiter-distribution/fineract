@@ -54,6 +54,8 @@ public class FineractProperties {
 
     private FineractModeProperties mode;
 
+    private FineractLiquibaseProperties liquibase;
+
     private FineractCorrelationProperties correlation;
 
     private FineractIpTrackingProperties ipTracking;
@@ -77,6 +79,7 @@ public class FineractProperties {
 
     private FineractDatabaseProperties database;
     private FineractQueryProperties query;
+    private FineractHooksProperties hooks;
     private FineractApiProperties api;
     private FineractSecurityProperties security;
 
@@ -160,6 +163,17 @@ public class FineractProperties {
         public boolean isReadOnlyMode() {
             return readEnabled && !writeEnabled && !batchWorkerEnabled && !batchManagerEnabled;
         }
+    }
+
+    @Getter
+    @Setter
+    public static class FineractLiquibaseProperties {
+
+        /**
+         * The Liquibase changesets that Liquibase records as MARK_RAN and does not run. The format of each changeset is
+         * {@code <file path>::<changeset id>::<author>}.
+         */
+        private List<String> skipChangesets = new ArrayList<>();
     }
 
     @Getter
@@ -484,6 +498,13 @@ public class FineractProperties {
     public static class FineractQueryProperties {
 
         private int inClauseParameterSizeLimit;
+    }
+
+    @Getter
+    @Setter
+    public static class FineractHooksProperties {
+
+        private boolean allowPrivateAddresses;
     }
 
     @Getter

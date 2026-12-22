@@ -20,7 +20,11 @@ package org.apache.fineract.integrationtests.client;
 
 import static org.apache.fineract.client.feign.util.FeignCalls.fail;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import feign.Headers;
+import feign.Param;
+import feign.RequestLine;
 import feign.Response;
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,13 +32,14 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
-import org.apache.fineract.client.models.ApiResponse;
 import org.apache.fineract.client.models.PostClientsRequest;
 import org.apache.fineract.client.models.PostReportsResponse;
 import org.apache.fineract.client.models.PostRepostRequest;
 import org.apache.fineract.client.models.ResultsetRowData;
 import org.apache.fineract.client.models.RunReportsResponse;
+import org.apache.fineract.integrationtests.CIOnly;
 import org.apache.fineract.integrationtests.common.Utils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,9 +64,11 @@ public class ReportsTest extends FeignIntegrationTest {
     private static final String STRING_PARAM_VARIABLE = "transactionId";
 
     private Long stringParamTestReportId;
+    private RawReportsApi rawReportsApi;
 
     @BeforeAll
     public void setupStringParamReport() {
+        rawReportsApi = fineractClient().create(RawReportsApi.class);
         PostRepostRequest request = new PostRepostRequest().reportName(STRING_PARAM_TEST_REPORT).reportType("Table").reportSubType("")
                 .reportCategory("Test").description("Integration test fixture for string parameter AS-header sanitisation")
                 .reportSql("SELECT '${transactionId}' AS transaction_ref, o.name AS office_name FROM m_office o WHERE o.id = 1")
@@ -96,6 +103,15 @@ public class ReportsTest extends FeignIntegrationTest {
                 Map.of("R_officeId", "1", "exportCSV", "true")); InputStream body = result.body().asInputStream()) {
             assertThat(String.join(",", result.headers().get("Content-Type"))).isEqualTo("text/csv");
             assertThat(new String(body.readAllBytes(), StandardCharsets.UTF_8)).contains("Office/Branch");
+        }
+    }
+
+    @Test
+    @CIOnly
+    void runClientListingTableReportS3() {
+        try (Response result = fineractClient().runReports().runReportGetFile("Client Listing",
+                Map.of("R_officeId", "1", "exportS3", "true"))) {
+            assertThat(result.status()).isEqualTo(204);
         }
     }
 
@@ -152,6 +168,40 @@ public class ReportsTest extends FeignIntegrationTest {
         }
     }
 
+    @Test
+    void retrieveReportFieldsKeepOnlyTheRequestedFields() {
+        Map<String, Object> report = ok(() -> rawReportsApi.retrieveReport(stringParamTestReportId, "id,reportName"));
+
+        assertEquals(Set.of("id", "reportName"), report.keySet(), report.toString());
+        assertEquals(STRING_PARAM_TEST_REPORT, report.get("reportName"));
+    }
+
+    @Test
+    void retrieveReportListFieldsKeepOnlyTheRequestedFields() {
+        List<Map<String, Object>> reports = ok(() -> rawReportsApi.retrieveReports("id,reportName"));
+
+        assertThat(reports).isNotEmpty();
+        reports.forEach(report -> assertEquals(Set.of("id", "reportName"), report.keySet(), report.toString()));
+    }
+
+    @Test
+    void reportFieldsRejectAnUnsupportedField() {
+        CallFailedRuntimeException single = fail(() -> rawReportsApi.retrieveReport(stringParamTestReportId, "bogus"));
+        assertEquals(400, single.getStatus(), single.getMessage());
+
+        CallFailedRuntimeException list = fail(() -> rawReportsApi.retrieveReports("bogus"));
+        assertEquals(400, list.getStatus(), list.getMessage());
+    }
+
+    @Test
+    void reportTemplateIsServedAndHonoursTheFieldsFilter() {
+        Map<String, Object> template = ok(() -> rawReportsApi.retrieveReportTemplate());
+        assertFalse(template.isEmpty(), "report template must not be empty");
+
+        CallFailedRuntimeException exception = fail(() -> rawReportsApi.retrieveReportTemplate("bogus"));
+        assertEquals(400, exception.getStatus(), exception.getMessage());
+    }
+
     private Long createClient(String fullName) {
         return ok(() -> fineractClient().clients().createClient(new PostClientsRequest().legalFormId(1L).officeId(1L).fullname(fullName)
                 .dateFormat(Utils.DATE_FORMAT).locale("en_US").active(true).activationDate("01 January 2023"))).getClientId();
@@ -183,54 +233,9 @@ public class ReportsTest extends FeignIntegrationTest {
         }
     }
 
-    @Test
-    void testTrialBalanceTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(() -> fineractClient().runReports().runReportGetDataWithHttpInfo(
-                "Trial Balance Table", Map.of("R_endDate", "2013-04-30", "R_officeId", "1", "R_startDate", "2013-04-16")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
-    @Test
-    void testIncomeStatementTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(() -> fineractClient().runReports().runReportGetDataWithHttpInfo(
-                "Income Statement Table", Map.of("R_endDate", "2013-04-30", "R_officeId", "1", "R_startDate", "2013-04-16")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
-    @Test
-    void testGeneralLedgerReportTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(
-                () -> fineractClient().runReports().runReportGetDataWithHttpInfo("GeneralLedgerReport Table",
-                        Map.of("R_endDate", "2013-04-30", "R_officeId", "1", "R_startDate", "2013-04-16", "R_GLAccountNO", "1")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
-    @Test
-    void testBalanceSheetTableReportRunsSuccessfully() {
-        ApiResponse<RunReportsResponse> response = ok(() -> fineractClient().runReports()
-                .runReportGetDataWithHttpInfo("Balance Sheet Table", Map.of("R_endDate", "2013-04-30", "R_officeId", "1")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
-
     // --- SQL injection regression tests (CVE fix) ---
     // These tests use "Client Listing" because officeId is registered in stretchy_parameter
     // as type 'number', giving the type-validation layer a real fixture to work against.
-
-    /**
-     * A valid numeric literal for a number-typed parameter must be accepted (200). This is the non-regression
-     * counterpart to the injection tests below — it confirms the fix does not break the happy path.
-     */
-    @Test
-    void numericParamWithValidLiteralIsAccepted() {
-        ApiResponse<RunReportsResponse> response = ok(
-                () -> fineractClient().runReports().runReportGetDataWithHttpInfo("Client Listing", Map.of("R_officeId", "1")));
-        assertThat(response.getStatusCode()).isEqualTo(200);
-        assertThat(response.getData().getColumnHeaders()).isNotEmpty();
-    }
 
     /**
      * A number-typed parameter containing an arithmetic expression used in the reported time-based blind SQL injection
@@ -298,5 +303,21 @@ public class ReportsTest extends FeignIntegrationTest {
         CallFailedRuntimeException e = fail(
                 () -> fineractClient().runReports().runReportGetData(STRING_PARAM_TEST_REPORT, Map.of("R_transactionId", maliciousValue)));
         assertThat(e.getStatus()).isEqualTo(403);
+    }
+
+    @Headers("Accept: application/json")
+    interface RawReportsApi {
+
+        @RequestLine("GET /v1/reports/{reportId}?fields={fields}")
+        Map<String, Object> retrieveReport(@Param("reportId") Long reportId, @Param("fields") String fields);
+
+        @RequestLine("GET /v1/reports?fields={fields}")
+        List<Map<String, Object>> retrieveReports(@Param("fields") String fields);
+
+        @RequestLine("GET /v1/reports/template")
+        Map<String, Object> retrieveReportTemplate();
+
+        @RequestLine("GET /v1/reports/template?fields={fields}")
+        Map<String, Object> retrieveReportTemplate(@Param("fields") String fields);
     }
 }

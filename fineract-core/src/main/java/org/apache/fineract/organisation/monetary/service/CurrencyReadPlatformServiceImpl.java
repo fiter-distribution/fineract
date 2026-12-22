@@ -19,40 +19,33 @@
 package org.apache.fineract.organisation.monetary.service;
 
 import static org.apache.fineract.query.QMCurrency.mCurrency;
+import static org.apache.fineract.query.QMOrganisationCurrency.mOrganisationCurrency;
 
 import com.querydsl.sql.SQLQueryFactory;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.apache.fineract.infrastructure.core.domain.JdbcSupport;
 import org.apache.fineract.organisation.monetary.data.CurrencyData;
 import org.apache.fineract.organisation.monetary.domain.CurrencyDataProjection;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class CurrencyReadPlatformServiceImpl implements CurrencyReadPlatformService {
 
-    private final JdbcTemplate jdbcTemplate;
-    private final SQLQueryFactory queryFactory;
-    private final CurrencyRowMapper currencyRowMapper = new CurrencyRowMapper();
+    protected final JdbcTemplate jdbcTemplate;
+    protected final SQLQueryFactory queryFactory;
 
     @Override
     public List<CurrencyData> retrieveAllowedCurrencies() {
-        final String sql = "select " + this.currencyRowMapper.schema() + " from m_organisation_currency c order by c.name";
-
-        return this.jdbcTemplate.query(sql, this.currencyRowMapper); // NOSONAR
+        return queryFactory.select(CurrencyDataProjection.forOrganisationCurrency()).from(mOrganisationCurrency)
+                .orderBy(mOrganisationCurrency.name.asc()).fetch();
     }
 
     @Override
     public List<CurrencyData> retrieveAllPlatformCurrencies() {
-        final String sql = "select " + this.currencyRowMapper.schema() + " from m_currency c order by c.name";
-
-        return this.jdbcTemplate.query(sql, this.currencyRowMapper); // NOSONAR
+        return queryFactory.select(new CurrencyDataProjection()).from(mCurrency).orderBy(mCurrency.name.asc()).fetch();
     }
 
     @Override
@@ -66,25 +59,5 @@ public class CurrencyReadPlatformServiceImpl implements CurrencyReadPlatformServ
         }
 
         return currency;
-    }
-
-    private static final class CurrencyRowMapper implements RowMapper<CurrencyData> {
-
-        @Override
-        public CurrencyData mapRow(final ResultSet rs, @SuppressWarnings("unused") final int rowNum) throws SQLException {
-
-            final String code = rs.getString("code");
-            final String name = rs.getString("name");
-            final int decimalPlaces = JdbcSupport.getInteger(rs, "decimalPlaces");
-            final Integer inMultiplesOf = JdbcSupport.getInteger(rs, "inMultiplesOf");
-            final String displaySymbol = rs.getString("displaySymbol");
-            final String nameCode = rs.getString("nameCode");
-
-            return new CurrencyData(code, name, decimalPlaces, inMultiplesOf, displaySymbol, nameCode);
-        }
-
-        public String schema() {
-            return " c.code as code, c.name as name, c.decimal_places as decimalPlaces,c.currency_multiplesof as inMultiplesOf, c.display_symbol as displaySymbol, c.internationalized_name_code as nameCode ";
-        }
     }
 }

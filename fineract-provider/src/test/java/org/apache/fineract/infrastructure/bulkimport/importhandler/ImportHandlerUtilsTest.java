@@ -24,6 +24,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import org.apache.fineract.infrastructure.core.data.EnumOptionData;
+import org.apache.fineract.portfolio.calendar.data.CalendarCreateRequest;
+import org.apache.fineract.portfolio.calendar.data.CalendarData;
+import org.apache.fineract.portfolio.calendar.domain.CalendarEntityType;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
@@ -139,6 +143,46 @@ class ImportHandlerUtilsTest {
             Cell boolFormulaCell = row.createCell(2);
             boolFormulaCell.setCellFormula("1 = 1");
             assertThat(ImportHandlerUtils.readAsString(2, row)).isEqualTo("true");
+        }
+    }
+
+    @Test
+    void trimEmptyDecimalPortionDropsTheEmptyDecimalOfAWholeNumber() {
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12.0")).isEqualTo("12");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("-12.0")).isEqualTo("-12");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("0.0")).isEqualTo("0");
+    }
+
+    @Test
+    void trimEmptyDecimalPortionKeepsValuesThatAreNotAWholeNumberWithAnEmptyDecimal() {
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion(null)).isNull();
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12")).isEqualTo("12");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12.5")).isEqualTo("12.5");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("12.00")).isEqualTo("12.00");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("1.2.0")).isEqualTo("1.2.0");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion(".0")).isEqualTo(".0");
+        assertThat(ImportHandlerUtils.trimEmptyDecimalPortion("ABC.0")).isEqualTo("ABC.0");
+    }
+
+    @Test
+    void testReadAsStringTrimsTheEmptyDecimalOfATextCell() throws IOException {
+        try (Workbook workbook = new HSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Test");
+            Row row = sheet.createRow(0);
+
+            row.createCell(0).setCellValue("12.0");
+            assertThat(ImportHandlerUtils.readAsString(0, row)).isEqualTo("12");
+
+            Cell strFormulaCell = row.createCell(1);
+            strFormulaCell.setCellFormula("\"12.0\"");
+            assertThat(ImportHandlerUtils.readAsString(1, row)).isEqualTo("12");
+
+            row.createCell(2).setCellValue(" 12.0 ");
+            assertThat(ImportHandlerUtils.readAsString(2, row)).isEqualTo("12");
+
+            Cell paddedStrFormulaCell = row.createCell(3);
+            paddedStrFormulaCell.setCellFormula("\" 12.0 \"");
+            assertThat(ImportHandlerUtils.readAsString(3, row)).isEqualTo("12");
         }
     }
 
@@ -276,5 +320,26 @@ class ImportHandlerUtilsTest {
             LocalDate actualStrDate = ImportHandlerUtils.readAsDate(1, row, "dd/MM/yyyy", "en");
             assertThat(actualStrDate).isEqualTo(expectedDate);
         }
+    }
+
+    @Test
+    void toCalendarCreateRequestReadsTheMeetingAsTheSheetReadersBuildIt() {
+        // the group and center sheet readers put the frequency and weekday numbers in the value, not the id
+        final CalendarData meeting = CalendarData.importInstanceWithRepeatsOnDay(LocalDate.of(2024, 3, 4), true,
+                new EnumOptionData(null, null, "2"), 2, new EnumOptionData(null, null, "1"), 5, "en", "dd MMMM yyyy");
+        meeting.setTitle("group_7_CollectionMeeting");
+
+        final CalendarCreateRequest request = ImportHandlerUtils.toCalendarCreateRequest(meeting, CalendarEntityType.GROUPS, 7L,
+                "dd MMMM yyyy");
+
+        assertThat(request.getEntityType()).isEqualTo("GROUPS");
+        assertThat(request.getEntityId()).isEqualTo(7L);
+        assertThat(request.getTitle()).isEqualTo("group_7_CollectionMeeting");
+        assertThat(request.getStartDate()).isEqualTo("04 March 2024");
+        assertThat(request.getTypeId()).isEqualTo(1);
+        assertThat(request.getRepeating()).isTrue();
+        assertThat(request.getFrequency()).isEqualTo(2);
+        assertThat(request.getInterval()).isEqualTo(2);
+        assertThat(request.getRepeatsOnDay()).isEqualTo(1);
     }
 }

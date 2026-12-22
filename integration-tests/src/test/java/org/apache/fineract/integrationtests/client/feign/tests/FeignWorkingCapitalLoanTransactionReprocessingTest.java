@@ -141,6 +141,9 @@ public class FeignWorkingCapitalLoanTransactionReprocessingTest extends FeignInt
                     "Principal paid should be 9000 — capped at total principal");
             assertEqualBigDecimal(BigDecimal.valueOf(3000), afterBackdated.getBalance().getOverpaymentAmount(),
                     "Overpayment should be 3000 (5000 + 7000 - 9000 principal)");
+            assertNotNull(afterBackdated.getStatus(), "Status should exist");
+            assertEquals(Boolean.TRUE, afterBackdated.getStatus().getOverpaid(),
+                    "Loan must be overpaid when the repaid total exceeds the principal");
 
             // Overpaying the loan triggers a chronological redistribution: the backdated day-5 repayment is now the
             // earliest, so it allocates first against the full 9000 outstanding (5000 to principal), leaving 4000 for
@@ -225,7 +228,7 @@ public class FeignWorkingCapitalLoanTransactionReprocessingTest extends FeignInt
                     "Overpayment should be 0 — the remaining 6500 is under the 9000 principal");
             assertEqualBigDecimal(BigDecimal.valueOf(2500), afterUndo.getBalance().getPrincipalOutstanding(),
                     "Principal outstanding should be 2500 (9000 - 6500)");
-            assertEquals(Boolean.TRUE, afterUndo.getStatus().getActive(), "Loan must be active after the undo");
+            assertEquals(Boolean.valueOf(true), afterUndo.getStatus().getActive(), "Loan must be active after the undo");
 
             // The remaining day-10 repayment must re-allocate its full 6500 to principal (was 6000 + 500 overpayment).
             List<GetWorkingCapitalLoanTransactionIdResponse> transactions = wcLoanHelper.getTransactions(loanId);
@@ -318,7 +321,7 @@ public class FeignWorkingCapitalLoanTransactionReprocessingTest extends FeignInt
 
     private Long createProduct() {
         String uniqueName = "WCL Reprocess " + Utils.uniqueRandomStringGenerator("", 8);
-        String uniqueShortName = Utils.uniqueRandomStringGenerator("", 4);
+        String uniqueShortName = Utils.uniqueRandomStringGenerator("", 8);
         Long productId = productHelper
                 .createWorkingCapitalLoanProduct(
                         new WorkingCapitalLoanProductTestBuilder().withName(uniqueName).withShortName(uniqueShortName).build())

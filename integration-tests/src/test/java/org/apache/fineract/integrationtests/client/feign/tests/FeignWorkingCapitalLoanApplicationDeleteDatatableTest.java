@@ -19,13 +19,14 @@
 package org.apache.fineract.integrationtests.client.feign.tests;
 
 import static org.apache.fineract.client.models.FilterData.OperatorEnum.EQ;
+import static org.apache.fineract.integrationtests.client.feign.helpers.FeignWorkingCapitalLoanHelper.errorCodesOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.fineract.client.feign.util.CallFailedRuntimeException;
 import org.apache.fineract.client.feign.util.FeignCalls;
@@ -172,7 +173,8 @@ public class FeignWorkingCapitalLoanApplicationDeleteDatatableTest extends Feign
         final CallFailedRuntimeException refused = wcLoanHelper.deleteApplicationExpectingFailure(loanId);
 
         assertEquals(403, refused.getStatus());
-        assertTrue(refused.getResponseBody().contains("error.msg.wc.loan.cannot.delete.in.present.state"), refused.getResponseBody());
+        assertEquals(List.of("error.msg.wc.loan.cannot.delete.in.present.state"), errorCodesOf(refused),
+                "deleting a non-submitted WC application must report only the cannot-delete code");
         assertEquals(1, countEntries(datatable, loanId));
         datatableHelper.deleteDatatableEntries(datatable, loanId);
     }
@@ -187,7 +189,7 @@ public class FeignWorkingCapitalLoanApplicationDeleteDatatableTest extends Feign
     }
 
     private String createWcLoanDatatable(final boolean multiRow) {
-        final String name = Utils.uniqueRandomStringGenerator("dt_wc_loan_", 5).toLowerCase();
+        final String name = Utils.uniqueRandomStringGenerator("dt_wc_loan_", 5).toLowerCase(Locale.ROOT);
         datatableHelper.createDatatable(new PostDataTablesRequest().datatableName(name).apptableName(WC_LOAN_APP_TABLE_NAME)
                 .multiRow(multiRow).columns(List.of(new PostColumnHeaderData().name("note").type("String").length(50L).mandatory(false))));
         createdDatatables.add(name);

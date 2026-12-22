@@ -46,6 +46,15 @@ public interface WorkingCapitalLoanAmortizationScheduleWriteService {
     record PrincipalAdjustment(LocalDate date, BigDecimal amount) {
     }
 
+    /**
+     * The principal part of a chargeback, less any principal the overpayment paid back at once, on the date it was
+     * posted. It goes into the schedule as a negative payment on that date. {@code createdDate} and
+     * {@code transactionId} order it among the other events of the same date, as for {@link PrincipalPayment}; both are
+     * {@code null} when it is read back from the schedule model.
+     */
+    record PrincipalChargeback(LocalDate date, BigDecimal amount, OffsetDateTime createdDate, Long transactionId) {
+    }
+
     void generateAndSaveAmortizationSchedule(Long loanId, ProjectedAmortizationScheduleGenerateRequest request);
 
     void generateAndSaveAmortizationScheduleOnDisbursement(WorkingCapitalLoan loan, BigDecimal disbursedAmount, LocalDate disbursementDate);
@@ -106,16 +115,26 @@ public interface WorkingCapitalLoanAmortizationScheduleWriteService {
     void rebuildScheduleModelFromRecordedHistory(WorkingCapitalLoan loan);
 
     /**
+     * Records the principal part of a chargeback on the stored model as a negative payment on {@code date}: the money
+     * collected goes down, the discount fee earned on that day is read again at the lower total, and the expected
+     * payment of the day goes up by {@code amount}. Nothing before {@code date} changes.
+     */
+    void applyChargeback(WorkingCapitalLoan loan, LocalDate date, BigDecimal amount);
+
+    /** Takes back what {@link #applyChargeback(WorkingCapitalLoan, LocalDate, BigDecimal)} recorded. */
+    void undoChargeback(WorkingCapitalLoan loan, LocalDate date, BigDecimal amount);
+
+    /**
      * After a discount fee adjustment: regenerates the projected schedule with the new loan-level discount (as on
      * disbursement generation) and re-applies recorded actual repayments only.
      */
     void applyDiscountFeeAdjustment(WorkingCapitalLoan loan);
 
     /**
-     * Rebuilds the projected schedule from scratch (as on disbursement) and re-applies the given principal payments in
-     * chronological order, then the given principal adjustments. Used by transaction reprocessing, where re-allocation
-     * can change the principal portion recorded on each transaction date.
+     * Rebuilds the projected schedule from scratch (as on disbursement) and re-applies the given principal payments and
+     * chargebacks in chronological order, then the given principal adjustments. Used by transaction reprocessing, where
+     * re-allocation can change the principal portion recorded on each transaction date.
      */
     void rebuildScheduleFromPrincipalPayments(WorkingCapitalLoan loan, List<PrincipalPayment> principalPayments,
-            List<PrincipalAdjustment> principalAdjustments);
+            List<PrincipalAdjustment> principalAdjustments, List<PrincipalChargeback> principalChargebacks);
 }

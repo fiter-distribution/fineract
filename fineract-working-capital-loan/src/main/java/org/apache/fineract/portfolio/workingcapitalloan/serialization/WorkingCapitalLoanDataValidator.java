@@ -50,16 +50,19 @@ import org.apache.fineract.portfolio.client.exception.ClientNotActiveException;
 import org.apache.fineract.portfolio.loanaccount.domain.ExpectedDisbursementDateValidator;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanStatus;
 import org.apache.fineract.portfolio.loanaccount.domain.LoanTransactionType;
+import org.apache.fineract.portfolio.loanproduct.domain.CreditAllocationStrategy;
 import org.apache.fineract.portfolio.workingcapitalloan.WorkingCapitalLoanConstants;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.NearBreachActionType;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoan;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanBalance;
+import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanCreditAllocationRule;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodFrequencyType;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanPeriodPaymentRateHistoryHelper;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransaction;
 import org.apache.fineract.portfolio.workingcapitalloan.domain.WorkingCapitalLoanTransactionFinder;
 import org.apache.fineract.portfolio.workingcapitalloan.exception.WorkingCapitalLoanTransactionAlreadyUndoneException;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanBreachActionRepository;
+import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanChargeRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanPeriodPaymentRateChangeRepository;
 import org.apache.fineract.portfolio.workingcapitalloan.repository.WorkingCapitalLoanTransactionRepository;
 import org.apache.fineract.portfolio.workingcapitalloanproduct.domain.WorkingCapitalLoanProductRelatedDetail;
@@ -78,6 +81,7 @@ public class WorkingCapitalLoanDataValidator {
     private final CodeValueRepository codeValueRepository;
     private final WorkingCapitalLoanBreachActionRepository breachActionRepository;
     private final WorkingCapitalLoanPeriodPaymentRateChangeRepository rateChangeRepository;
+    private final WorkingCapitalLoanChargeRepository chargeRepository;
 
     // Per requirement: only principal, discount, approved date, expected disbursement date, and notes
     private static final Set<String> APPROVAL_SUPPORTED_PARAMETERS = new HashSet<>(
@@ -131,6 +135,10 @@ public class WorkingCapitalLoanDataValidator {
     private static final Set<String> DISCOUNT_TRANSACTION_IN_PATH_SUPPORTED_PARAMETERS = DISCOUNT_TRANSACTION_SUPPORTED_PARAMETERS.stream()
             .filter(parameter -> !RELATED_RESOURCE_PARAMETERS.contains(parameter)).collect(Collectors.toUnmodifiableSet());
     private static final Set<String> CREDIT_BALANCE_REFUND_SUPPORTED_PARAMETERS = new HashSet<>(REPAYMENT_SUPPORTED_PARAMETERS);
+    // A chargeback is booked on the business date, so it takes no transactionDate.
+    private static final Set<String> CHARGEBACK_SUPPORTED_PARAMETERS = new HashSet<>(Arrays.asList("locale", "dateFormat",
+            WorkingCapitalLoanConstants.transactionAmountParamName, WorkingCapitalLoanConstants.noteParamName,
+            WorkingCapitalLoanConstants.paymentDetailsParamName, WorkingCapitalLoanConstants.externalIdParameterName));
     // Incoming write-off parameters follow the progressive-loan shape.
     private static final Set<String> WRITE_OFF_SUPPORTED_PARAMETERS = new HashSet<>(Arrays.asList("locale", "dateFormat",
             WorkingCapitalLoanConstants.transactionDateParamName, WorkingCapitalLoanConstants.writeoffReasonIdParamName,
@@ -236,6 +244,9 @@ public class WorkingCapitalLoanDataValidator {
         }
         if (currentDiscount == null) {
             validateDiscountAmountWithProductDiscount(discountAmount, loan.getLoanProduct().getRelatedDetail(), baseDataValidator);
+        } else if (discountAmount != null && discountAmount.compareTo(currentDiscount) > 0) {
+            baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.discountAmountParamName)
+                    .failWithCode("amount.cannot.exceed.approved.discount");
         }
 
         WorkingCapitalLoanDiscountValidation.validateDiscountDoesNotExceedPrincipal(discountAmount, loan.getFirstActualDisbursementAmount(),
@@ -1028,7 +1039,7 @@ public class WorkingCapitalLoanDataValidator {
         final Long writeOffReasonId = this.fromApiJsonHelper.extractLongNamed(WorkingCapitalLoanConstants.writeoffReasonIdParamName,
                 element);
         baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.writeoffReasonIdParamName).value(writeOffReasonId).ignoreIfNull()
-                .integerGreaterThanZero();
+                .longGreaterThanZero();
 
         final String note = this.fromApiJsonHelper.extractStringNamed(WorkingCapitalLoanConstants.noteParamName, element);
         baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.noteParamName).value(note).ignoreIfNull()
@@ -1199,17 +1210,51 @@ public class WorkingCapitalLoanDataValidator {
                 element);
         baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName).value(transactionDate).notNull();
         if (transactionDate != null) {
+            // A credit balance refund can be backdated, with the same date rules as on a term/progressive loan: not
+            // into the future, not before the disbursement, not before the last repayment-like, refund or credit
+            // balance refund transaction, and not before the charge-off date of a charged-off loan. A full refund
+            // closes the loan on its own date, so it also cannot be dated before the last charge accrual (income
+            // already recognized after that date would be left behind the closure), nor before the last charge was
+            // added (the loan would close before an obligation it has). The charge date matters on its own: a product
+            // with no accounting posts no accrual.
             if (DateUtils.isDateInTheFuture(transactionDate)) {
                 baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName)
                         .failWithCode("cannot.be.a.future.date");
             }
-            final LocalDate businessDate = DateUtils.getBusinessLocalDate();
             if (DateUtils.isBefore(transactionDate, loan.getFirstActualDisbursementDate())) {
                 baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName)
                         .failWithCode("cannot.be.before.disbursal.date");
-            } else if (DateUtils.isBefore(transactionDate, businessDate)) {
-                throw new PlatformApiDataValidationException("validation.msg.wc.loan.credit.balance.refund.backdated.not.allowed",
-                        "Backdated credit balance refund is not allowed", WorkingCapitalLoanConstants.transactionDateParamName);
+            } else {
+                final LocalDate lastRepaymentOrRefundDate = this.transactionFinder.findLastRepaymentOrRefundDate(loan).orElse(null);
+                if (lastRepaymentOrRefundDate != null && DateUtils.isBefore(transactionDate, lastRepaymentOrRefundDate)) {
+                    baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName).value(transactionDate)
+                            .failWithCodeAndMessage("cannot.be.before.last.repayment.or.refund.date",
+                                    "The credit balance refund date cannot be before the last repayment or refund date: "
+                                            + lastRepaymentOrRefundDate,
+                                    lastRepaymentOrRefundDate);
+                }
+                final LocalDate lastAccrualDate = this.transactionFinder.findLastAccrualDate(loan).orElse(null);
+                if (lastAccrualDate != null && DateUtils.isBefore(transactionDate, lastAccrualDate)) {
+                    baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName).value(transactionDate)
+                            .failWithCodeAndMessage("cannot.be.before.last.accrual.date",
+                                    "The credit balance refund date cannot be before the last accrual date: " + lastAccrualDate,
+                                    lastAccrualDate);
+                }
+                final LocalDate lastChargeSubmittedOnDate = this.chargeRepository.findLatestSubmittedOnDateOfActiveCharges(loan.getId())
+                        .orElse(null);
+                if (lastChargeSubmittedOnDate != null && DateUtils.isBefore(transactionDate, lastChargeSubmittedOnDate)) {
+                    baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName).value(transactionDate)
+                            .failWithCodeAndMessage("cannot.be.before.last.charge.submitted.date",
+                                    "The credit balance refund date cannot be before the date the last charge was added: "
+                                            + lastChargeSubmittedOnDate,
+                                    lastChargeSubmittedOnDate);
+                }
+                if (loan.isChargedOff() && DateUtils.isBefore(transactionDate, loan.getChargedOffOnDate())) {
+                    baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionDateParamName).value(transactionDate)
+                            .failWithCodeAndMessage("cannot.be.before.charge.off.date",
+                                    "The credit balance refund date cannot be before the charge-off date: " + loan.getChargedOffOnDate(),
+                                    loan.getChargedOffOnDate());
+                }
             }
         }
 
@@ -1242,6 +1287,92 @@ public class WorkingCapitalLoanDataValidator {
 
         validatePaymentDetails(baseDataValidator, element);
         throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    /**
+     * Validates a chargeback of {@code originalTransaction}: it must be a repayment that is still active, on an active
+     * loan, and the new amount together with the chargebacks already booked against it ({@code alreadyChargedBack})
+     * cannot exceed the repayment's amount.
+     */
+    public void validateChargeback(final String json, final WorkingCapitalLoan loan,
+            final WorkingCapitalLoanTransaction originalTransaction, final BigDecimal alreadyChargedBack) {
+        if (StringUtils.isBlank(json)) {
+            throw new InvalidJsonException();
+        }
+        final Type typeOfMap = new TypeToken<Map<String, Object>>() {}.getType();
+        this.fromApiJsonHelper.checkForUnsupportedParameters(typeOfMap, json, CHARGEBACK_SUPPORTED_PARAMETERS);
+
+        final JsonElement element = this.fromApiJsonHelper.parse(json);
+        validatePaymentDetailsParameters(typeOfMap, element);
+
+        if (originalTransaction.isReversed()) {
+            throw new WorkingCapitalLoanTransactionAlreadyUndoneException(originalTransaction.getId());
+        }
+        if (originalTransaction.getTypeOf() != LoanTransactionType.REPAYMENT) {
+            throw new GeneralPlatformDomainRuleException("error.msg.wc.loan.chargeback.transaction.type.not.supported",
+                    "Chargeback is only allowed on a repayment transaction; transaction " + originalTransaction.getId() + " is "
+                            + originalTransaction.getTypeOf().getCode(),
+                    originalTransaction.getId());
+        }
+
+        validateChargebackCreditAllocationStrategy(loan);
+
+        final List<ApiParameterError> dataValidationErrors = new ArrayList<>();
+        final DataValidatorBuilder baseDataValidator = new DataValidatorBuilder(dataValidationErrors)
+                .resource(WorkingCapitalLoanConstants.RESOURCE_NAME);
+
+        // A charged-off loan stays active, so it accepts a chargeback. A paid off loan (closed or overpaid) does not.
+        // Its schedules ended on the payoff date, and a chargeback after that date is not supported yet.
+        if (!LoanStatus.ACTIVE.equals(loan.getLoanStatus())) {
+            baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.loanStatusParamName)
+                    .failWithCode("chargeback.not.allowed.for.loan.status");
+        }
+
+        final BigDecimal transactionAmount = this.fromApiJsonHelper
+                .extractBigDecimalWithLocaleNamed(WorkingCapitalLoanConstants.transactionAmountParamName, element);
+        baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionAmountParamName).value(transactionAmount).notNull()
+                .positiveAmount();
+        WorkingCapitalAmountScaleValidator.validateNotFinerThanCurrency(baseDataValidator,
+                WorkingCapitalLoanConstants.transactionAmountParamName, transactionAmount, currencyDigitsOf(loan));
+        if (transactionAmount != null && transactionAmount.signum() > 0) {
+            final BigDecimal available = MathUtil.nullToZero(originalTransaction.getTransactionAmount())
+                    .subtract(MathUtil.nullToZero(alreadyChargedBack));
+            if (transactionAmount.compareTo(available) > 0) {
+                baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.transactionAmountParamName).value(transactionAmount)
+                        .failWithCodeAndMessage("chargeback.amount.exceeds.transaction.amount",
+                                "The chargeback amount cannot exceed the part of the repayment not yet charged back: " + available,
+                                available);
+            }
+        }
+
+        final String note = this.fromApiJsonHelper.extractStringNamed(WorkingCapitalLoanConstants.noteParamName, element);
+        baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.noteParamName).value(note).ignoreIfNull()
+                .notExceedingLengthOf(NOTE_MAX_LENGTH);
+
+        validateTransactionExternalId(baseDataValidator, element, WorkingCapitalLoanConstants.externalIdParameterName);
+
+        validatePaymentDetails(baseDataValidator, element);
+        throwExceptionIfValidationWarningsExist(dataValidationErrors);
+    }
+
+    /**
+     * The chargeback splits its amount by the loan's credit allocation strategy for chargebacks (no rule means
+     * {@link CreditAllocationStrategy#PRINCIPAL_ONLY}). Only principal only is implemented yet; a rule based split is
+     * rejected until it is.
+     */
+    private void validateChargebackCreditAllocationStrategy(final WorkingCapitalLoan loan) {
+        final CreditAllocationStrategy strategy = WorkingCapitalLoanCreditAllocationRule
+                .resolveAllocationStrategy(loan.getCreditAllocationRules(), LoanTransactionType.CHARGEBACK);
+        switch (strategy) {
+            case PRINCIPAL_ONLY -> {
+                // supported
+            }
+            case RULE_BASED ->
+                throw new GeneralPlatformDomainRuleException("error.msg.wc.loan.chargeback.credit.allocation.strategy.not.supported",
+                        "Chargeback is not supported yet on a working capital loan whose chargeback credit allocation strategy is "
+                                + strategy + "; only " + CreditAllocationStrategy.PRINCIPAL_ONLY + " is supported",
+                        loan.getId(), strategy.name());
+        }
     }
 
     public void validateNearBreachAction(final String json, final WorkingCapitalLoan loan) {
@@ -1517,7 +1648,7 @@ public class WorkingCapitalLoanDataValidator {
         final Long chargeOffReasonId = this.fromApiJsonHelper.extractLongNamed(WorkingCapitalLoanConstants.chargeOffReasonIdParamName,
                 element);
         baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.chargeOffReasonIdParamName).value(chargeOffReasonId).ignoreIfNull()
-                .integerGreaterThanZero();
+                .longGreaterThanZero();
 
         final String note = this.fromApiJsonHelper.extractStringNamed(WorkingCapitalLoanConstants.noteParamName, element);
         baseDataValidator.reset().parameter(WorkingCapitalLoanConstants.noteParamName).value(note).ignoreIfNull()

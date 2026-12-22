@@ -82,8 +82,6 @@ import org.apache.fineract.integrationtests.common.Utils;
 
 public class FeignLoanHelper {
 
-    private static final String CREATE_LOAN_PRODUCT_URL = "/fineract-provider/api/v1/loanproducts?" + Utils.TENANT_IDENTIFIER;
-
     private final FineractFeignClient fineractClient;
     private final LoanProductTemplateApi loanProductTemplateApi;
 
@@ -128,7 +126,7 @@ public class FeignLoanHelper {
     public PostLoanProductsResponse createSimpleLoanProduct() {
         PostLoanProductsRequest request = new PostLoanProductsRequest()//
                 .name("Simple Loan Product " + System.currentTimeMillis())//
-                .shortName(Utils.uniqueRandomStringGenerator("", 4))//
+                .shortName(Utils.uniqueRandomStringGenerator("", 8))//
                 .currencyCode("USD")//
                 .digitsAfterDecimal(2)//
                 .inMultiplesOf(1)//
